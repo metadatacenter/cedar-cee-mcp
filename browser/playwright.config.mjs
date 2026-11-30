@@ -26,7 +26,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 15_000 },
   outputDir: resolve(reports, 'artifacts'),
-  reporter: [['line'], ['json', { outputFile: resolve(reports, 'results.json') }]],
+  reporter: [['json', { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }], ['line'], ['json', { outputFile: resolve(reports, 'results.json') }]],
   use: { viewport: { width: 1400, height: 1000 }, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: ['chromium', 'firefox', 'webkit'].map(browserName => ({
     name: browserName,

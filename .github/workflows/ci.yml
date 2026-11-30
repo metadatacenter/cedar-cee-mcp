@@ -93,3 +93,12 @@ jobs:
           name: session-browser-results
           path: browser/reports
           if-no-files-found: ignore
+
+      - name: Retain individual test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-records-test
+          path: '**/test-reports/**'
+          if-no-files-found: ignore
+          retention-days: 90

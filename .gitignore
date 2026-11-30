@@ -4,3 +4,6 @@ target/
 .DS_Store
 node_modules/
 browser/reports/
+
+# Structured test results
+test-reports/
