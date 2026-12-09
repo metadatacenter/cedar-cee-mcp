@@ -43,6 +43,11 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
 
+      # The nullaway profile compiles the server's packages with NullAway, which fails on a value
+      # that may be null reaching code that requires one.
+      - name: Check null-safety with NullAway
+        run: ./mvnw --batch-mode --no-transfer-progress -Pnullaway clean compile
+
       # verify runs the unit suites and then the stdio end-to-end test against the packaged jar.
       # That test is the one that catches a shading, resource or dependency-resolution break, which
       # is what a dependency bump risks.
