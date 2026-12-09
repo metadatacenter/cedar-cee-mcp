@@ -65,6 +65,11 @@
       is managed at log4j-core's release.
     -->
     <log4j.version>2.26.1</log4j.version>
+    <jspecify.version>1.0.1</jspecify.version>
+    <!-- Versions and option for the nullaway profile, as cedar-parent sets them. -->
+    <error.prone.version>2.42.0</error.prone.version>
+    <nullaway.version>0.14.4</nullaway.version>
+    <nullaway.annotated.packages>org.metadatacenter.cedar.cee</nullaway.annotated.packages>
   </properties>
 
   <repositories>
@@ -131,6 +136,13 @@
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
       <version>${jackson-databind.version}</version>
+    </dependency>
+
+    <!-- JSpecify nullness annotations, which the nullaway profile checks. -->
+    <dependency>
+      <groupId>org.jspecify</groupId>
+      <artifactId>jspecify</artifactId>
+      <version>${jspecify.version}</version>
     </dependency>
 
     <!-- SLF4J binding for MCP SDK log output. -->
@@ -327,4 +339,55 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Opt-in compile-time null-safety analysis through NullAway (-Pnullaway). Mirrors the profile
+         of the same name in cedar-parent, which this project does not inherit. -->
+    <profile>
+      <id>nullaway</id>
+      <activation>
+        <activeByDefault>false</activeByDefault>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+              <fork>true</fork>
+              <compilerArgs>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+                <arg>-XDcompilePolicy=simple</arg>
+                <arg>--should-stop=ifError=FLOW</arg>
+                <arg>-Xmaxerrs</arg>
+                <arg>10000</arg>
+                <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=${nullaway.annotated.packages} -XepOpt:NullAway:ExcludedFieldAnnotations=jakarta.validation.constraints.NotNull,jakarta.validation.constraints.NotEmpty,jakarta.validation.constraints.NotBlank,org.hibernate.validator.constraints.NotEmpty,jakarta.ws.rs.core.Context -XepExcludedPaths:.*/target/generated-sources/.*</arg>
+              </compilerArgs>
+              <annotationProcessorPaths>
+                <path>
+                  <groupId>com.google.errorprone</groupId>
+                  <artifactId>error_prone_core</artifactId>
+                  <version>${error.prone.version}</version>
+                </path>
+                <path>
+                  <groupId>com.uber.nullaway</groupId>
+                  <artifactId>nullaway</artifactId>
+                  <version>${nullaway.version}</version>
+                </path>
+              </annotationProcessorPaths>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

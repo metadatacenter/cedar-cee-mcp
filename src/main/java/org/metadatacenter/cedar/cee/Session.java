@@ -2,6 +2,7 @@ package org.metadatacenter.cedar.cee;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -34,12 +35,12 @@ final class Session
   final String id;
   final Mode mode;
   final ObjectNode templateJson;
-  final ObjectNode instanceJson; // null unless VIEW_INSTANCE, or FILL with a pre-filled instance
+  final @Nullable ObjectNode instanceJson; // null unless VIEW_INSTANCE, or FILL with a pre-filled instance
   final String language; // UI language for the editor (ISO code, e.g. "en")
   final Instant createdAt = Instant.now();
   private final CompletableFuture<ObjectNode> submitted = new CompletableFuture<>();
 
-  Session(String id, Mode mode, ObjectNode templateJson, ObjectNode instanceJson, String language)
+  Session(String id, Mode mode, ObjectNode templateJson, @Nullable ObjectNode instanceJson, String language)
   {
     this.id = id;
     this.mode = mode;
@@ -56,7 +57,7 @@ final class Session
       latest = instance;
   }
 
-  private volatile ObjectNode latest; // a re-submission after the first
+  private volatile @Nullable ObjectNode latest; // a re-submission after the first
 
   /** The most recently submitted instance, if any. */
   Optional<ObjectNode> submittedInstance()

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -74,7 +75,7 @@ final class CeeWebServer
   private static final ObjectMapper JACKSON = new ObjectMapper();
 
   private final SessionStore sessions;
-  private HttpServer server; // guarded by this
+  private @Nullable HttpServer server; // guarded by this
 
   CeeWebServer(SessionStore sessions)
   {
@@ -111,7 +112,10 @@ final class CeeWebServer
 
   private synchronized String baseUrl()
   {
-    return "http://127.0.0.1:" + server.getAddress().getPort();
+    HttpServer running = server;
+    if (running == null)
+      throw new IllegalStateException("the local CEE web server is not running");
+    return "http://127.0.0.1:" + running.getAddress().getPort();
   }
 
   String sessionUrl(Session session)
@@ -262,7 +266,7 @@ final class CeeWebServer
     }
   }
 
-  private static void respond(HttpExchange exchange, int status, String contentType, byte[] body)
+  private static void respond(HttpExchange exchange, int status, @Nullable String contentType, byte[] body)
       throws IOException
   {
     if (contentType != null)

@@ -3,6 +3,7 @@ package org.metadatacenter.cedar.cee;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -202,7 +203,9 @@ final class CeeTools
         Thread.currentThread().interrupt();
         return error("interrupted while waiting for the form submission");
       } catch (ExecutionException e) {
-        return error("waiting for the form submission failed: " + e.getCause().getMessage());
+        Throwable cause = e.getCause();
+        return error("waiting for the form submission failed: "
+            + (cause == null ? e : cause).getMessage());
       }
     });
   }
@@ -346,7 +349,7 @@ final class CeeTools
     return request.arguments() == null ? Map.of() : request.arguments();
   }
 
-  private static String str(Map<String, Object> args, String key)
+  private static @Nullable String str(Map<String, Object> args, String key)
   {
     Object raw = args.get(key);
     return raw == null ? null : raw.toString();
