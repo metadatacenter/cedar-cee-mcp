@@ -17,8 +17,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
 
 /**
- * The CEE display / population tools. Each tool stores a session, returns the session's localhost
- * URL, and (best-effort) opens it in the user's browser:
+ * The CEE display / population tools. The view and fill tools store a session, return the
+ * session's localhost URL, and (best-effort) open it in the user's browser:
  *
  * <ul>
  *   <li>{@code show_template} — read-only rendering of a template;</li>
