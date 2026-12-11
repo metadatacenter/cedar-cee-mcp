@@ -44,11 +44,11 @@
       Both lines move together on a bump. The hash is the bundle's own, from the package's
       bundle-manifest.json, and the build refuses a bundle that does not match it.
     -->
-    <cee.version>2.0.30</cee.version>
-    <cee.sha256>87ec2da47f8efa70bd7d8b7fa8d05a8126ac807a21f878fd098607b0284ce3d6</cee.sha256>
+    <cee.version>2.0.46</cee.version>
+    <cee.sha256>fe97d5a81d979b882e76dc91bf57810aae18e1ff4a558f5d64202393db745484</cee.sha256>
     <cee.registry>https://registry.npmjs.org</cee.registry>
     <cee.package>cedar-embeddable-editor</cee.package>
-    <cedar-artifact-library.version>3.0.4</cedar-artifact-library.version>
+    <cedar-artifact-library.version>3.0.6</cedar-artifact-library.version>
     <!--
       Matched to what cedar-artifact-library brings, so this server parses session payloads with
       the databind its own dependency was built against. jackson-annotations is deliberately not
@@ -56,7 +56,7 @@
       SDK's Jackson 3 needs JsonFormat.Shape.POJO, added in 2.20. Letting annotations follow
       databind satisfies both, where a hand-picked version satisfies them only until one moves.
     -->
-    <jackson-databind.version>2.22.4</jackson-databind.version>
+    <jackson-databind.version>2.23.0</jackson-databind.version>
     <junit.version>6.1.3</junit.version>
     <slf4j.version>2.0.20</slf4j.version>
     <!--
