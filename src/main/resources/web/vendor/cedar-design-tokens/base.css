@@ -1,0 +1,23 @@
+code,
+pre,
+kbd,
+samp {
+  font-family: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+th,
+strong,
+b {
+  font-weight: var(--cedar-font-weight-medium, 500);
+}
+
+textarea,
+textarea.mat-mdc-input-element {
+  resize: none;
+}
