@@ -321,14 +321,18 @@ final class CeeTools
   {
     return Map.of("type", "string", "description",
         "The CEDAR template, as YAML (compact read-only form accepted); CEDAR JSON is also accepted (the "
-            + "JSON Schema form the CEE renders).");
+            + "JSON Schema form the CEE renders). For bound fields supply stored template JSON with the exact "
+            + "reference and effective rules. Requires a model 1.7 editor.");
   }
 
   /** Parse a required artifact argument — YAML, or CEDAR JSON — into the JSON
    *  object the CEE renders (YAML is converted via cedar-artifact-library). */
   private static ObjectNode artifactJson(Map<String, Object> args, String key)
   {
-    return Json.toObject(required(args, key));
+    ObjectNode artifact = Json.toObject(required(args, key));
+    if ("template".equals(key))
+      Json.checkBindings(artifact);
+    return artifact;
   }
 
   private static Map<String, Object> languageProperty()

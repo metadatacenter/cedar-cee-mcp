@@ -101,6 +101,7 @@ final class CeeMcpTest
   @Test void bound_field_reaches_the_editor_with_its_reference_and_snapshot() throws Exception
   {
     ObjectNode template = Json.asObject(TEMPLATE_JSON);
+    template.put("schema:schemaVersion", "1.7.0");
     ObjectNode field = template.putObject("properties").putObject("Specimen ID at collection");
     field.put("@type", "https://schema.metadatacenter.org/core/TemplateField");
     field.put("schema:schemaVersion", "1.7.0");
@@ -114,6 +115,67 @@ final class CeeMcpTest
     assertFalse(result.isError(), text(result));
     HttpResponse<String> data = get(web.sessionUrl(sessions.all().get(0)) + "/data");
     assertEquals(template, JACKSON.readTree(data.body()).get("templateObject"));
+  }
+
+  @Test void fill_keeps_the_local_field_and_exact_snapshot_and_collects_only_the_answer() throws Exception
+  {
+    ObjectNode template = Json.asObject(TEMPLATE_JSON);
+    template.put("@id", "https://repo.metadatacenter.org/templates/123").put("schema:schemaVersion", "1.7.0");
+    ObjectNode field = template.putObject("properties").putObject("Tube");
+    field.put("@type", "https://schema.metadatacenter.org/core/TemplateField")
+        .put("schema:schemaVersion", "1.7.0").put("schema:name", "ID at receipt")
+        .put("schema:description", "Read the receiving label");
+    field.putObject("_valueConstraintRef")
+        .put("id", "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001")
+        .put("version", "1.2.2");
+    field.putObject("_valueConstraints").put("requiredValue", false).put("defaultValue", "SP-A12")
+        .put("minLength", 6).put("maxLength", 16).put("regex", "^SP-[A-Z0-9]+$");
+    // Exercise the in-process session boundary without simulating an editor's validation decision.
+    ObjectNode supplied = Json.toObject(template.toString());
+    assertTrue(Json.checkBindings(supplied));
+    Session session = sessions.create(Session.Mode.FILL, supplied, null);
+    assertEquals(template, JACKSON.readTree(web.sessionData(session)).get("templateObject"));
+    ObjectNode answer = JACKSON.createObjectNode().put("schema:isBasedOn", template.path("@id").asText());
+    answer.putObject("Tube").put("@value", "SP-B34");
+    session.submit(answer);
+    var collected = call("collect_instance", Map.of("session_id", session.id));
+    assertFalse(collected.isError(), text(collected));
+    assertEquals(answer, JACKSON.readTree(text(collected).substring(text(collected).indexOf('{'))));
+  }
+
+  @Test void a_stale_parent_or_inexact_revision_cannot_start_a_fill_session()
+  {
+    ObjectNode template = Json.asObject(TEMPLATE_JSON);
+    ObjectNode field = template.putObject("properties").putObject("Samples").putObject("items");
+    field.put("schema:schemaVersion", "1.7.0");
+    field.putObject("_valueConstraints").put("requiredValue", false);
+    ObjectNode ref = field.putObject("_valueConstraintRef")
+        .put("id", "https://example.org/value-constraints/revision").put("version", "1.2.2");
+    template.put("schema:schemaVersion", "1.6.0");
+    assertTrue(call("fill_instance", Map.of("template", template.toString(), "timeout_seconds", 1)).isError());
+    template.put("schema:schemaVersion", "1.7.0");
+    ref.put("version", "latest");
+    assertTrue(call("fill_instance", Map.of("template", template.toString(), "timeout_seconds", 1)).isError());
+    ref.put("version", "1.2.2").put("id", "https://example.org/template-fields/field");
+    assertTrue(call("fill_instance", Map.of("template", template.toString(), "timeout_seconds", 1)).isError());
+    ref.put("id", "https://example.org/value-constraints/revision");
+    field.remove("_valueConstraints");
+    assertTrue(call("fill_instance", Map.of("template", template.toString(), "timeout_seconds", 1)).isError());
+    assertTrue(sessions.all().isEmpty());
+  }
+
+  @Test void inline_template_needs_no_binding_or_revision()
+  {
+    ObjectNode template = Json.toObject(TEMPLATE_YAML + """
+        children:
+          - key: Tube
+            type: text-field
+            name: Tube
+            minLength: 6
+        """);
+    assertFalse(Json.checkBindings(template));
+    assertEquals("1.6.0", template.path("schema:schemaVersion").asText());
+    assertEquals(6, template.at("/properties/Tube/_valueConstraints/minLength").asInt());
   }
 
   @Test void unsupported_yaml_binding_fails_before_opening_a_session()
@@ -180,8 +242,6 @@ final class CeeMcpTest
    * release that renames or drops a key fails here rather than in a form that quietly loses a
    * feature.
    */
-  private static final List<String> CEE_CONFIG_KEYS = declaredConfigKeys();
-
   private static List<String> declaredConfigKeys()
   {
     java.nio.file.Path declarations = java.nio.file.Path.of("target", "cee", "cedar-embeddable-editor.d.ts");
@@ -235,6 +295,7 @@ final class CeeMcpTest
    */
   @Test void every_configuration_key_is_one_cee_reads() throws Exception
   {
+    List<String> configKeys = declaredConfigKeys();
     Session viewing = sessions.create(Session.Mode.VIEW_TEMPLATE, Json.asObject(TEMPLATE_JSON), null);
     Session filling = sessions.create(Session.Mode.FILL, Json.asObject(TEMPLATE_JSON), null);
 
@@ -242,7 +303,7 @@ final class CeeMcpTest
       ObjectNode config = (ObjectNode) JACKSON.readTree(
           get(web.sessionUrl(session) + "/data").body()).get("config");
       config.fieldNames().forEachRemaining(key ->
-          assertTrue(CEE_CONFIG_KEYS.contains(key),
+          assertTrue(configKeys.contains(key),
               "CEE does not read \"" + key + "\"; it would report the key and ignore it"));
     }
   }

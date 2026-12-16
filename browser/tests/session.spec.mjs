@@ -76,23 +76,55 @@ test('show_instance displays the supplied value read only', async ({ page, reque
   await expect(page.locator('#status')).toHaveText('Read-only view of a metadata instance.');
 });
 
-test('a rejected model 1.7 template keeps the binding and offers no submission', async ({ page, request }) => {
+function boundTemplate(version = '1.7.0') {
   const bound = structuredClone(template);
-  bound['schema:schemaVersion'] = '1.7.0';
+  bound['schema:schemaVersion'] = version;
   const field = bound.properties.Notes;
-  field['schema:schemaVersion'] = '1.7.0';
+  field['schema:schemaVersion'] = version;
   field._valueConstraintRef = {
     id: 'https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001',
     version: '1.2.2',
   };
   field._valueConstraints = { requiredValue: false, minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' };
+  return bound;
+}
+
+test('an unsupported binding version is refused before opening a session', async ({ request }) => {
+  const response = await request.post(process.env.CEE_MCP_TEST_RPC, { data: {
+    name: 'fill_instance', arguments: { template: JSON.stringify(boundTemplate('99.0.0')), timeout_seconds: 1 },
+  } });
+  expect(response.ok()).toBe(true);
+  const result = await response.json();
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('requires model 1.7.0');
+});
+
+// Select the expected contract explicitly so a broken candidate cannot pass by refusing the form.
+const expectBoundForms = process.env.CEE_MCP_EXPECT_BOUND_FORMS === '1';
+test(expectBoundForms ? 'a bound form checks shared rules and collects the corrected answer'
+  : 'a rejected model 1.7 template keeps the binding and offers no submission', async ({ page, request }) => {
+  const bound = boundTemplate();
   const target = await session(request, 'fill_instance', { template: JSON.stringify(bound) });
   await open(page, target);
-  await expect(page.locator('#status')).toContainText('could not open this form (model 1.7.0)');
-  await expect(done(page)).toBeHidden();
   const data = await request.get(target.url + '/data');
   expect((await data.json()).templateObject).toEqual(bound);
-  expect(await call(request, 'collect_instance', { session_id: target.id })).toMatch(/not.*(?:submitted|pressed Done)/i);
+  if (!expectBoundForms) {
+    await expect(page.locator('#status')).toContainText('could not open this form (model 1.7.0)');
+    await expect(done(page)).toBeHidden();
+    expect(await call(request, 'collect_instance', { session_id: target.id })).toMatch(/not.*(?:submitted|pressed Done)/i);
+    return;
+  }
+  await expect(notes(page)).toBeEditable();
+  await notes(page).fill('BAD-12');
+  await notes(page).blur();
+  await expect.poll(() => cee(page).evaluate(el => el.dataQualityReport?.isValid)).toBe(false);
+  await notes(page).fill('SP-A12');
+  await notes(page).blur();
+  await expect.poll(() => cee(page).evaluate(el => el.dataQualityReport?.isValid)).toBe(true);
+  const expected = await cee(page).evaluate(el => el.currentMetadata);
+  expect(expected.Notes['@value']).toBe('SP-A12');
+  await submit(page);
+  expect(await collected(request, target)).toEqual(expected);
 });
 
 test('fill, Done and collect preserve exact metadata and a later submission replaces it', async ({ page, request }) => {

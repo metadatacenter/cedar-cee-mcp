@@ -51,8 +51,10 @@ the [CEDAR MCP Servers Roadmap](https://github.com/metadatacenter/cedar-developm
 
 Templates with bound value constraints require model 1.7. The bundled editor accepts model
 1.6. A JSON session keeps the field's `_valueConstraintRef` and `_valueConstraints` snapshot
-unchanged, but a rejected template cannot be filled or submitted. The pinned YAML reader
-also refuses a field's `constraint` reference.
+unchanged, but a rejected template cannot be filled or submitted. For a compatible editor, fetch
+the stored template with `get_template` and `format: json`. A YAML reference lacks the
+effective rules. The session refuses that input, an inexact revision, a missing snapshot
+or an older model marker on a bound field or its ancestors.
 
 ## Example workflow
 
@@ -218,6 +220,12 @@ npm ci
 npx playwright install chromium firefox webkit
 npm test
 ```
+
+The default gate expects the pinned editor to refuse a bound model 1.7 template safely.
+After packaging a model 1.7 candidate, run `CEE_MCP_EXPECT_BOUND_FORMS=1 npm test`
+from `browser`. This requires the editor to flag an invalid answer, accept a correction
+and return the collected JSON-LD intact. Both runs check that the server refuses
+unsupported binding versions before it opens a session.
 
 On Linux, install the browser system libraries once with
 `npx playwright install-deps chromium firefox webkit`. CI runs both Maven verification and this

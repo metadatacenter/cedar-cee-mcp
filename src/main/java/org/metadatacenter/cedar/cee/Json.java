@@ -3,12 +3,16 @@ package org.metadatacenter.cedar.cee;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.metadatacenter.artifacts.model.core.Version;
 import org.metadatacenter.artifacts.model.reader.ArtifactSourceParser;
 import org.metadatacenter.artifacts.model.reader.YamlArtifactReader;
 import org.metadatacenter.artifacts.model.renderer.JsonArtifactRenderer;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Parse/serialize helpers for artifacts crossing into the CEE. The CEE consumes CEDAR JSON, so an
@@ -40,6 +44,9 @@ final class Json
 
     LinkedHashMap<String, Object> map = parseYamlMap(text);
     String type = map.get("type") == null ? "" : String.valueOf(map.get("type"));
+    if ("template".equals(type) && hasReference(map))
+      throw new IllegalArgumentException("A YAML constraint names a revision without its effective rules. "
+          + "Fetch the stored template with get_template and format: json.");
     return switch (type) {
       case "template" -> JSON_RENDERER.renderTemplateSchemaArtifact(YAML_READER.readTemplateSchemaArtifact(map));
       case "element" -> JSON_RENDERER.renderElementSchemaArtifact(YAML_READER.readElementSchemaArtifact(map));
@@ -47,6 +54,45 @@ final class Json
       case "element-instance" -> JSON_RENDERER.renderElementInstanceArtifact(YAML_READER.readElementInstanceArtifact(map));
       default -> JSON_RENDERER.renderFieldSchemaArtifact(YAML_READER.readFieldSchemaArtifact(map));
     };
+  }
+
+  private static boolean hasReference(Map<?, ?> schema)
+  {
+    if (schema.containsKey("constraint"))
+      return true;
+    if (schema.get("children") instanceof List<?> children)
+      for (Object child : children)
+        if (child instanceof Map<?, ?> map && hasReference(map))
+          return true;
+    return false;
+  }
+
+  // A stale version marker must not let a 1.6 editor open a bound field as an ordinary inline field.
+  // Leave the supplied JSON intact. The editor checks the template and its effective rules.
+  static boolean checkBindings(JsonNode schema)
+  {
+    boolean bound = schema.has("_valueConstraintRef");
+    if (bound) {
+      JsonNode ref = schema.path("_valueConstraintRef");
+      if (ref.size() != 2 || !ref.path("id").isTextual() || !revisionId(ref.path("id").asText())
+          || !ref.path("version").isTextual()
+          || !Version.isValidVersion(ref.path("version").asText())
+          || !schema.path("_valueConstraints").path("requiredValue").isBoolean())
+        throw new IllegalArgumentException("Expected an exact constraint id and version with a rule snapshot.");
+    }
+    for (JsonNode child : schema.path("properties"))
+      bound |= checkBindings(child.has("items") ? child.path("items") : child);
+    if (bound && !"1.7.0".equals(schema.path("schema:schemaVersion").asText()))
+      throw new IllegalArgumentException("A bound constraint requires model 1.7.0 on the field and its ancestors.");
+    return bound;
+  }
+
+  private static boolean revisionId(String text)
+  {
+    URI id = URI.create(text);
+    return ("https".equalsIgnoreCase(id.getScheme()) || "http".equalsIgnoreCase(id.getScheme()))
+        && id.getRawAuthority() != null && id.getRawQuery() == null && id.getRawFragment() == null
+        && id.getRawPath() != null && id.getRawPath().matches(".*/value-constraints/[^/]+");
   }
 
   /** Whether the text plausibly starts a JSON object (vs YAML); used to pick the parse path. */
