@@ -76,6 +76,25 @@ test('show_instance displays the supplied value read only', async ({ page, reque
   await expect(page.locator('#status')).toHaveText('Read-only view of a metadata instance.');
 });
 
+test('a rejected model 1.7 template keeps the binding and offers no submission', async ({ page, request }) => {
+  const bound = structuredClone(template);
+  bound['schema:schemaVersion'] = '1.7.0';
+  const field = bound.properties.Notes;
+  field['schema:schemaVersion'] = '1.7.0';
+  field._valueConstraintRef = {
+    id: 'https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001',
+    version: '1.2.2',
+  };
+  field._valueConstraints = { requiredValue: false, minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' };
+  const target = await session(request, 'fill_instance', { template: JSON.stringify(bound) });
+  await open(page, target);
+  await expect(page.locator('#status')).toContainText('could not open this form (model 1.7.0)');
+  await expect(done(page)).toBeHidden();
+  const data = await request.get(target.url + '/data');
+  expect((await data.json()).templateObject).toEqual(bound);
+  expect(await call(request, 'collect_instance', { session_id: target.id })).toMatch(/not.*(?:submitted|pressed Done)/i);
+});
+
 test('fill, Done and collect preserve exact metadata and a later submission replaces it', async ({ page, request }) => {
   const target = await session(request);
   await open(page, target);

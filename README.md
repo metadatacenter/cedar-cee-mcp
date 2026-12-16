@@ -49,6 +49,11 @@ and opens it in your browser; nothing is deployed, hosted, or shared (mechanics 
 [How it works](#how-it-works) below). See [DESIGN.md](./DESIGN.md) for the principles and
 the [CEDAR MCP Servers Roadmap](https://github.com/metadatacenter/cedar-development/blob/develop/ops/MCP-ROADMAP.md) for deferred work.
 
+Templates with bound value constraints require model 1.7. The bundled editor accepts model
+1.6. A JSON session keeps the field's `_valueConstraintRef` and `_valueConstraints` snapshot
+unchanged, but a rejected template cannot be filled or submitted. The pinned YAML reader
+also refuses a field's `constraint` reference.
+
 ## Example workflow
 
 Natural-language prompts the user gives the LLM, and what happens. Compact YAML is the primary
@@ -185,7 +190,7 @@ editing the config.
 
 ## Requirements
 
-- Java 17+, Maven 3.9+. The build pins released `cedar-artifact-library:3.0.6` and resolves it
+- Java 17+, Maven 3.9+. The build pins released `cedar-artifact-library:3.0.9` and resolves it
   and the other released CEDAR Java artifacts from the anonymous-read BMIR Nexus repository
   declared in `pom.xml`.
 - A browser. The CEE bundle is served locally, so the only network the form needs is CEDAR's

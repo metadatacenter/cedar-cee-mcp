@@ -98,6 +98,41 @@ final class CeeMcpTest
     assertEquals("Patient Study", served.get("schema:name").asText());
   }
 
+  @Test void bound_field_reaches_the_editor_with_its_reference_and_snapshot() throws Exception
+  {
+    ObjectNode template = Json.asObject(TEMPLATE_JSON);
+    ObjectNode field = template.putObject("properties").putObject("Specimen ID at collection");
+    field.put("@type", "https://schema.metadatacenter.org/core/TemplateField");
+    field.put("schema:schemaVersion", "1.7.0");
+    field.putObject("_valueConstraintRef")
+        .put("id", "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001")
+        .put("version", "1.2.2");
+    field.putObject("_valueConstraints").put("requiredValue", false)
+        .put("minLength", 6).put("maxLength", 16).put("regex", "^SP-[A-Z0-9]+$");
+
+    McpSchema.CallToolResult result = call("show_template", Map.of("template", template.toString()));
+    assertFalse(result.isError(), text(result));
+    HttpResponse<String> data = get(web.sessionUrl(sessions.all().get(0)) + "/data");
+    assertEquals(template, JACKSON.readTree(data.body()).get("templateObject"));
+  }
+
+  @Test void unsupported_yaml_binding_fails_before_opening_a_session()
+  {
+    String yaml = TEMPLATE_YAML + """
+        children:
+          - key: Specimen ID at collection
+            type: text-field
+            name: Specimen ID at collection
+            constraint:
+              id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001
+              version: 1.2.2
+        """;
+    McpSchema.CallToolResult result = call("show_template", Map.of("template", yaml));
+    assertTrue(result.isError(), text(result));
+    assertTrue(text(result).contains("constraint"), text(result));
+    assertTrue(sessions.all().isEmpty());
+  }
+
   // ---------------------------------------------------------------- web server
 
   @Test void serves_host_page_and_session_data() throws Exception

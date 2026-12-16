@@ -131,6 +131,7 @@
     };
 
     cee.config = data.config;
+    const configurationProblems = problems.length;
     if (data.instanceObject) {
       cee.templateAndInstanceObject = {
         templateObject: data.templateObject,
@@ -138,6 +139,16 @@
       };
     } else {
       cee.templateObject = data.templateObject;
+    }
+
+    // CEE reports input rejection synchronously. A rejected template leaves an empty
+    // editor, so never offer Done. Configuration warnings alone remain non-blocking.
+    if (problems.length > configurationProblems) {
+      const version = data.templateObject?.['schema:schemaVersion'];
+      const model = version ? ' (model ' + version + ')' : '';
+      setStatus('The editor could not open this form' + model
+        + '. Check the supplied data and the editor’s supported model version.', true);
+      return;
     }
 
     let status;
