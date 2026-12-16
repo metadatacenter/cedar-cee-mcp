@@ -1,6 +1,6 @@
 {
   "package": "@org.metadatacenter/cedar-design-tokens",
-  "version": "0.1.0-dev.20261214.66119c48",
+  "version": "0.1.0-dev.20261216.e2f83b84",
   "files": {
     "custom-properties.css": "a1a318233fdfa1a9eae98aed5f7063a401b92cd7d009a76dbc1da850bf00471c",
     "base.css": "4c17c521ab9242e9fae6e3701e3f5b2b987b7702be1a5f4e54225fac049ff37d",
