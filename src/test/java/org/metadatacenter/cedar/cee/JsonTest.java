@@ -15,6 +15,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 final class JsonTest
 {
+  @Test void older_editor_refuses_nested_boolean_and_duration_edits()
+  {
+    for (String type : List.of("boolean", "duration", "checkbox", "temporal")) {
+      var template = Json.toObject("""
+          {"properties":{"Samples":{"items":{"properties":{"Answer":{"items":{"_ui":{"inputType":"%s"}}}}}}}}
+          """.formatted(type));
+      if (type.equals("checkbox") || type.equals("temporal")) Json.checkEditable(template);
+      else org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Json.checkEditable(template));
+    }
+  }
+
+  @Test void typed_boolean_json_keeps_native_answers_and_blank()
+  {
+    for (String value : List.of("false", "true", "null")) {
+      String json = "{\"Answer\":{\"@type\":\"xsd:boolean\",\"@value\":" + value + "}}";
+      assertEquals(json, Json.compact(Json.toObject(json)));
+    }
+  }
+
   private static String instanceWithValue(String spelling)
   {
     return "type: instance\nname: X\nisBasedOn: \"https://repo.metadatacenter.org/templates/abc\"\n"

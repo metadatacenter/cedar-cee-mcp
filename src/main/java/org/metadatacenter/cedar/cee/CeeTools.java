@@ -174,6 +174,7 @@ final class CeeTools
       ObjectNode instanceJson = null;
       try {
         templateJson = artifactJson(args, "template");
+        Json.checkEditable(templateJson);
         String instanceText = str(args, "instance");
         if (instanceText != null && !instanceText.isBlank())
           instanceJson = artifactJson(args, "instance");
