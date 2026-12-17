@@ -103,17 +103,6 @@ final class Json
     return bound;
   }
 
-  // The pinned CEE 2.0.46 predates both input types. Never start a fill
-  // session that could return a partial document after skipping a child.
-  static void checkEditable(JsonNode schema)
-  {
-    String input = schema.path("_ui").path("inputType").asText();
-    if ("boolean".equals(input) || "duration".equals(input))
-      throw new IllegalArgumentException("The bundled editor cannot edit " + input + " fields.");
-    for (JsonNode child : schema.path("properties"))
-      checkEditable(child.has("items") ? child.path("items") : child);
-  }
-
   private static boolean revisionId(String text)
   {
     URI id = URI.create(text);

@@ -44,10 +44,11 @@
       Both lines move together on a bump. The hash is the bundle's own, from the package's
       bundle-manifest.json, and the build refuses a bundle that does not match it.
     -->
-    <cee.version>2.0.46</cee.version>
-    <cee.sha256>fe97d5a81d979b882e76dc91bf57810aae18e1ff4a558f5d64202393db745484</cee.sha256>
-    <cee.registry>https://registry.npmjs.org</cee.registry>
-    <cee.package>cedar-embeddable-editor</cee.package>
+    <cee.version>2.0.50-dev.20261216.df4dae4</cee.version>
+    <cee.sha256>ddb41f087c4f5e76133a9f6a314e6ec2f93540526039395a399ccc4cd9b8a399</cee.sha256>
+    <cee.registry>https://nexus.bmir.stanford.edu/repository/npm-cedar</cee.registry>
+    <cee.package>@org.metadatacenter/cedar-embeddable-editor</cee.package>
+    <cee.tarball.name>cedar-embeddable-editor</cee.tarball.name>
     <cedar-artifact-library.version>3.0.9</cedar-artifact-library.version>
     <!--
       Matched to what cedar-artifact-library brings, so this server parses session payloads with
@@ -299,7 +300,7 @@
                 <mkdir dir="${project.build.directory}/cee"/>
                 <mkdir dir="${project.build.outputDirectory}/web"/>
                 <!-- skipexisting keeps a rebuild offline once the version has been fetched once -->
-                <get src="${cee.registry}/${cee.package}/-/${cee.package}-${cee.version}.tgz"
+                <get src="${cee.registry}/${cee.package}/-/${cee.tarball.name}-${cee.version}.tgz"
                      dest="${cee.tgz}" skipexisting="true" verbose="false"/>
                 <untar src="${cee.tgz}" dest="${project.build.directory}/cee" compression="gzip">
                   <!-- The type declarations state the configuration keys the bundle reads, which

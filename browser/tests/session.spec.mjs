@@ -100,7 +100,7 @@ test('an unsupported binding version is refused before opening a session', async
 });
 
 // Select the expected contract explicitly so a broken candidate cannot pass by refusing the form.
-const expectBoundForms = process.env.CEE_MCP_EXPECT_BOUND_FORMS === '1';
+const expectBoundForms = process.env.CEE_MCP_EXPECT_BOUND_FORMS !== '0';
 test(expectBoundForms ? 'a bound form checks shared rules and collects the corrected answer'
   : 'a rejected model 1.7 template keeps the binding and offers no submission', async ({ page, request }) => {
   const bound = boundTemplate();

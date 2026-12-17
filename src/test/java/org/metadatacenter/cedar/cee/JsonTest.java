@@ -15,17 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 final class JsonTest
 {
-  @Test void older_editor_refuses_nested_boolean_and_duration_edits()
-  {
-    for (String type : List.of("boolean", "duration", "checkbox", "temporal")) {
-      var template = Json.toObject("""
-          {"properties":{"Samples":{"items":{"properties":{"Answer":{"items":{"_ui":{"inputType":"%s"}}}}}}}}
-          """.formatted(type));
-      if (type.equals("checkbox") || type.equals("temporal")) Json.checkEditable(template);
-      else org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Json.checkEditable(template));
-    }
-  }
-
   @Test void typed_boolean_yaml_is_native_or_refused_before_conversion()
   {
     for (String value : List.of("false", "true", "null")) {
