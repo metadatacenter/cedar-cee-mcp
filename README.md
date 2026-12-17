@@ -156,6 +156,10 @@ through `cedar-artifact-library` before it reaches the editor; JSON passes throu
 For a returned instance in compact YAML, convert with `cedar-artifact-mcp`'s
 `render_instance_artifact` and `format: yaml`.
 
+The bundled editor (2.0.46) predates Boolean and Duration fields.
+`fill_instance` refuses templates containing either kind before opening a session,
+including fields inside repeated elements.
+
 Pre-filling `fill_instance` with an existing instance requires a complete CEDAR JSON instance —
 the all-fields-present form the editor expects. `cedar-artifact-mcp`'s
 `render_instance_artifact` with `format: json`, given the template, produces exactly that form.

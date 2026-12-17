@@ -44,6 +44,10 @@ final class Json
 
     LinkedHashMap<String, Object> map = parseYamlMap(text);
     String type = map.get("type") == null ? "" : String.valueOf(map.get("type"));
+    if (("instance".equals(type) || "element-instance".equals(type))
+        && !org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field")
+        && hasBooleanAnswer(map))
+      throw new IllegalArgumentException("This reader cannot preserve Boolean answers. Supply CEDAR JSON.");
     if ("template".equals(type) && hasReference(map))
       throw new IllegalArgumentException("A YAML constraint names a revision without its effective rules. "
           + "Fetch the stored template with get_template and format: json.");
@@ -54,6 +58,18 @@ final class Json
       case "element-instance" -> JSON_RENDERER.renderElementInstanceArtifact(YAML_READER.readElementInstanceArtifact(map));
       default -> JSON_RENDERER.renderFieldSchemaArtifact(YAML_READER.readFieldSchemaArtifact(map));
     };
+  }
+
+  private static boolean hasBooleanAnswer(Object node)
+  {
+    if (node instanceof List<?> list)
+      return list.stream().anyMatch(Json::hasBooleanAnswer);
+    if (!(node instanceof Map<?, ?> map)) return false;
+    if (("xsd:boolean".equals(map.get("datatype"))
+        || "http://www.w3.org/2001/XMLSchema#boolean".equals(map.get("datatype")))
+        && map.containsKey("value"))
+      return true;
+    return map.values().stream().anyMatch(Json::hasBooleanAnswer);
   }
 
   private static boolean hasReference(Map<?, ?> schema)
