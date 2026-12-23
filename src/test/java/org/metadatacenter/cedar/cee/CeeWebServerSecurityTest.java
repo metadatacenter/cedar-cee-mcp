@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,22 +17,26 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The browser-facing defences of the session web server, exercised over real HTTP: the headers on
  * every response, the host page's Content-Security-Policy, the loopback {@code Host} rule, the
- * cross-origin write and WebSocket rules, and the refusal of every path outside the fixed routes.
+ * cross-origin write and WebSocket rules, the cap on a submission's size, and the refusal of every
+ * path outside the fixed routes.
  *
  * <p>Requests the JDK's HTTP client will not send as written (a foreign {@code Host}, an
  * {@code Upgrade}, an unnormalized path) go over a plain socket.
@@ -46,12 +51,17 @@ final class CeeWebServerSecurityTest
       "{\"schema:isBasedOn\": \"https://repo.metadatacenter.org/templates/123\", \"Notes\": {\"@value\": \"x\"}}";
   private static final String UNKNOWN_SESSION = "/s/00000000-0000-4000-8000-000000000000";
 
+  /** The submission cap of {@link #capped}, small enough to exceed without allocating megabytes. */
+  private static final int SMALL_LIMIT = 1024;
+
   private final SessionStore sessions = new SessionStore();
   private final CeeWebServer web = new CeeWebServer(sessions);
+  private final CeeWebServer capped = new CeeWebServer(sessions, SMALL_LIMIT);
 
   @AfterEach void stopServer()
   {
     web.stop();
+    capped.stop();
   }
 
   // ---------------------------------------------------------------- headers
@@ -278,6 +288,118 @@ final class CeeWebServerSecurityTest
     assertTrue(own.header("Sec-WebSocket-Accept").isEmpty());
   }
 
+  // ---------------------------------------------------------------- submission size
+
+  /**
+   * The head declares one byte more than the cap and no body follows it. A server that waited for
+   * the body would never answer, and the socket's read timeout would fail the test.
+   */
+  @Test void a_declared_length_over_the_limit_is_refused_before_the_body_is_read() throws Exception
+  {
+    String base = capped.ensureStarted();
+    Session session = fillSession();
+    String submit = capped.sessionUrl(session) + "/submit";
+
+    RawResponse declared = raw(base, submitHead(base, URI.create(submit).getPath())
+        + "Content-Length: " + (SMALL_LIMIT + 1) + "\r\n");
+    assertTooLarge(declared.status(), declared::header, "declared length, no body");
+    assertEquals("close", declared.header("Connection").orElse(""), "the unread body ends the connection");
+
+    HttpResponse<String> sent = post(submit, paddedInstance(2 * SMALL_LIMIT), Map.of());
+    assertTooLarge(sent.statusCode(), sent.headers()::firstValue, "declared length, body sent");
+    assertNotSubmitted(session);
+
+    // The production cap is refused the same way. No body is sent, so nothing of that size is allocated.
+    String defaultBase = web.ensureStarted();
+    Session other = fillSession();
+    RawResponse overDefault = raw(defaultBase, submitHead(defaultBase, URI.create(web.sessionUrl(other)).getPath() + "/submit")
+        + "Content-Length: " + (CeeWebServer.MAX_SUBMISSION_BYTES + 1L) + "\r\n");
+    assertTooLarge(overDefault.status(), overDefault::header, "over the 16 MiB default");
+    assertNotSubmitted(other);
+  }
+
+  /**
+   * A chunked body declares no length, so the cap is enforced by the read. The raw request never
+   * sends its final chunk: a server that read to the end of the body would never answer.
+   */
+  @Test void a_streamed_body_over_the_limit_is_refused_once_the_limit_is_passed() throws Exception
+  {
+    String base = capped.ensureStarted();
+    Session session = fillSession();
+    String submit = capped.sessionUrl(session) + "/submit";
+
+    String body = paddedInstance(2 * SMALL_LIMIT);
+    String chunks = chunk(body.substring(0, 700)) + chunk(body.substring(700, 1400));
+    RawResponse unterminated = raw(base, submitHead(base, URI.create(submit).getPath())
+        + "Transfer-Encoding: chunked\r\n", chunks.getBytes(StandardCharsets.UTF_8));
+    assertTooLarge(unterminated.status(), unterminated::header, "chunked, final chunk never sent");
+
+    HttpResponse<String> streamed = HTTP.send(HttpRequest.newBuilder(URI.create(submit))
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofInputStream(
+            () -> new ByteArrayInputStream(paddedInstance(4 * SMALL_LIMIT).getBytes(StandardCharsets.UTF_8))))
+        .build(), HttpResponse.BodyHandlers.ofString());
+    assertTooLarge(streamed.statusCode(), streamed.headers()::firstValue, "streamed with no declared length");
+    assertNotSubmitted(session);
+  }
+
+  @Test void a_body_exactly_at_the_limit_is_accepted() throws Exception
+  {
+    capped.ensureStarted();
+    Session declared = fillSession();
+    assertEquals(204, post(capped.sessionUrl(declared) + "/submit", paddedInstance(SMALL_LIMIT), Map.of()).statusCode());
+    assertTrue(declared.submittedInstance().isPresent());
+
+    Session streamed = fillSession();
+    HttpResponse<String> response = HTTP.send(HttpRequest.newBuilder(URI.create(capped.sessionUrl(streamed) + "/submit"))
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofInputStream(
+            () -> new ByteArrayInputStream(paddedInstance(SMALL_LIMIT).getBytes(StandardCharsets.UTF_8))))
+        .build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(204, response.statusCode());
+    assertTrue(streamed.submittedInstance().isPresent());
+  }
+
+  @Test void the_bounded_read_stops_one_byte_past_the_limit() throws Exception
+  {
+    long[] served = {0};
+    InputStream endless = new InputStream()
+    {
+      @Override public int read()
+      {
+        served[0]++;
+        return 'x';
+      }
+
+      @Override public int read(byte[] buffer, int offset, int length)
+      {
+        Arrays.fill(buffer, offset, offset + length, (byte) 'x');
+        served[0] += length;
+        return length;
+      }
+    };
+    assertTrue(CeeWebServer.readBounded(endless, SMALL_LIMIT).isEmpty());
+    assertEquals(SMALL_LIMIT + 1, served[0], "bytes read from an endless body");
+
+    assertEquals(SMALL_LIMIT, CeeWebServer.readBounded(new ByteArrayInputStream(new byte[SMALL_LIMIT]), SMALL_LIMIT)
+        .orElseThrow().length);
+    assertEquals(0, CeeWebServer.readBounded(new ByteArrayInputStream(new byte[0]), SMALL_LIMIT).orElseThrow().length);
+  }
+
+  @Test void only_a_parsable_declared_length_over_the_limit_counts()
+  {
+    assertFalse(CeeWebServer.declaresMoreThan(null, SMALL_LIMIT));
+    assertFalse(CeeWebServer.declaresMoreThan(String.valueOf(SMALL_LIMIT), SMALL_LIMIT));
+    assertTrue(CeeWebServer.declaresMoreThan(String.valueOf(SMALL_LIMIT + 1), SMALL_LIMIT));
+    assertTrue(CeeWebServer.declaresMoreThan(" 1025 ", SMALL_LIMIT));
+    assertTrue(CeeWebServer.declaresMoreThan(String.valueOf(Long.MAX_VALUE), SMALL_LIMIT));
+    for (String unparsable : List.of("", "-", "abc", "1e9", "99999999999999999999"))
+      assertFalse(CeeWebServer.declaresMoreThan(unparsable, SMALL_LIMIT), unparsable);
+
+    assertThrows(IllegalArgumentException.class, () -> new CeeWebServer(sessions, 0));
+    assertThrows(IllegalArgumentException.class, () -> new CeeWebServer(sessions, Integer.MAX_VALUE));
+  }
+
   // ---------------------------------------------------------------- paths
 
   @Test void paths_outside_the_fixed_routes_serve_nothing() throws Exception
@@ -332,6 +454,48 @@ final class CeeWebServerSecurityTest
     return sessions.create(Session.Mode.FILL, Json.asObject(TEMPLATE_JSON), null);
   }
 
+  private static void assertNotSubmitted(Session session)
+  {
+    assertTrue(session.submittedInstance().isEmpty(), "an oversized submission is not recorded");
+    assertFalse(session.firstSubmission().isDone(), "an oversized submission completes no waiting tool");
+  }
+
+  /** A 413 that carries the headers every response carries and may load nothing. */
+  private static void assertTooLarge(int status, Function<String, Optional<String>> header, String name)
+  {
+    assertEquals(413, status, name);
+    assertEquals("nosniff", header.apply("X-Content-Type-Options").orElse(""), name);
+    assertEquals("DENY", header.apply("X-Frame-Options").orElse(""), name);
+    assertEquals("no-referrer", header.apply("Referrer-Policy").orElse(""), name);
+    assertEquals("same-origin", header.apply("Cross-Origin-Resource-Policy").orElse(""), name);
+    assertEquals("same-origin", header.apply("Cross-Origin-Opener-Policy").orElse(""), name);
+    assertEquals(WebSecurity.RESOURCE_POLICY, header.apply("Content-Security-Policy").orElse(""), name);
+    assertEquals("no-store", header.apply("Cache-Control").orElse(""), name);
+  }
+
+  /** A submission that names a template, padded with a note to exactly {@code size} bytes of UTF-8. */
+  private static String paddedInstance(int size)
+  {
+    String prefix = "{\"schema:isBasedOn\": \"https://repo.metadatacenter.org/templates/123\", \"Notes\": {\"@value\": \"";
+    String suffix = "\"}}";
+    int padding = size - prefix.length() - suffix.length();
+    assertTrue(padding >= 0, "no instance is as small as " + size + " bytes");
+    String padded = prefix + "x".repeat(padding) + suffix;
+    assertEquals(size, padded.getBytes(StandardCharsets.UTF_8).length);
+    return padded;
+  }
+
+  private static String submitHead(String base, String path)
+  {
+    return "POST " + path + " HTTP/1.1\r\nHost: " + URI.create(base).getAuthority() + "\r\n"
+        + "Content-Type: application/json\r\n";
+  }
+
+  private static String chunk(String data)
+  {
+    return Integer.toHexString(data.getBytes(StandardCharsets.UTF_8).length) + "\r\n" + data + "\r\n";
+  }
+
   private static String header(HttpResponse<?> response, String name)
   {
     return response.headers().firstValue(name).orElseThrow(() -> new AssertionError(
@@ -381,11 +545,18 @@ final class CeeWebServerSecurityTest
    */
   private static RawResponse raw(String base, String head) throws IOException
   {
+    return raw(base, head, new byte[0]);
+  }
+
+  /** As {@link #raw(String, String)}, with request body bytes sent after the head, exactly as given. */
+  private static RawResponse raw(String base, String head, byte[] requestBody) throws IOException
+  {
     URI uri = URI.create(base);
     try (Socket socket = new Socket(uri.getHost(), uri.getPort())) {
       socket.setSoTimeout(10_000);
       OutputStream out = socket.getOutputStream();
       out.write((head + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+      out.write(requestBody);
       out.flush();
       InputStream in = new BufferedInputStream(socket.getInputStream());
       String statusLine = line(in);

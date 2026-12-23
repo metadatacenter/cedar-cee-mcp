@@ -37,7 +37,8 @@ import java.util.concurrent.Executors;
  *   <li>{@code GET /s/{id}/data} — the session's mode, CEE config, template, and optional
  *       instance as one JSON object;</li>
  *   <li>{@code POST /s/{id}/submit} — the populated JSON-LD instance from the browser's Done
- *       button, answered with a 422 and the reason when what arrives names no template;</li>
+ *       button, answered with a 422 and the reason when what arrives names no template, and with a
+ *       413 when the body exceeds {@link #MAX_SUBMISSION_BYTES};</li>
  *   <li>{@code GET /health} — liveness probe.</li>
  * </ul>
  *
@@ -79,14 +80,36 @@ final class CeeWebServer
    */
   static final String BRIDGE_BASE_URL = "https://bridge.metadatacenter.org/";
 
+  /**
+   * The largest submission body accepted, in bytes. An instance a person fills in by hand is a few
+   * kilobytes, and one with every field repeated many times stays far below this. The cap stops a
+   * page in the same browser, or any local process, from making the server hold an unbounded body
+   * in memory.
+   */
+  static final int MAX_SUBMISSION_BYTES = 16 * 1024 * 1024;
+
   private static final ObjectMapper JACKSON = new ObjectMapper();
 
   private final SessionStore sessions;
+  private final int maxSubmissionBytes;
   private @Nullable HttpServer server; // guarded by this
 
   CeeWebServer(SessionStore sessions)
   {
+    this(sessions, MAX_SUBMISSION_BYTES);
+  }
+
+  /**
+   * @param maxSubmissionBytes the largest submission body accepted. Production uses
+   *                           {@link #MAX_SUBMISSION_BYTES}; a test passes a small cap so it can
+   *                           exceed the limit without allocating megabytes.
+   */
+  CeeWebServer(SessionStore sessions, int maxSubmissionBytes)
+  {
+    if (maxSubmissionBytes < 1 || maxSubmissionBytes == Integer.MAX_VALUE)
+      throw new IllegalArgumentException("submission limit out of range: " + maxSubmissionBytes);
     this.sessions = sessions;
+    this.maxSubmissionBytes = maxSubmissionBytes;
   }
 
   /** Start the server if it isn't running and return its base URL, e.g. {@code http://127.0.0.1:49213}. */
@@ -198,7 +221,19 @@ final class CeeWebServer
           "session is read-only; nothing to submit".getBytes(StandardCharsets.UTF_8));
       return;
     }
-    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+    // A declared length over the cap is refused before a byte of the body is read. A chunked body
+    // declares none, so the read itself stops one byte past the cap.
+    Optional<byte[]> bounded = declaresMoreThan(exchange.getRequestHeaders().getFirst("Content-Length"), maxSubmissionBytes)
+        ? Optional.empty()
+        : readBounded(exchange.getRequestBody(), maxSubmissionBytes);
+    if (bounded.isEmpty()) {
+      // The rest of the body is never read, so the connection cannot carry another request.
+      exchange.getResponseHeaders().set("Connection", "close");
+      respond(exchange, 413, "text/plain; charset=utf-8",
+          ("submitted metadata exceeds the limit of " + maxSubmissionBytes + " bytes").getBytes(StandardCharsets.UTF_8));
+      return;
+    }
+    String body = new String(bounded.get(), StandardCharsets.UTF_8);
     ObjectNode instance;
     try {
       instance = Json.asObject(body);
@@ -217,6 +252,33 @@ final class CeeWebServer
       return;
     }
     respond(exchange, 204, null, new byte[0]);
+  }
+
+  /**
+   * Whether a {@code Content-Length} header declares more than {@code limit} bytes. An absent
+   * header declares nothing. The JDK server refuses a malformed one before any handler runs, so a
+   * value that does not parse here is left to the bounded read.
+   */
+  static boolean declaresMoreThan(@Nullable String contentLength, long limit)
+  {
+    if (contentLength == null)
+      return false;
+    try {
+      return Long.parseLong(contentLength.trim()) > limit;
+    } catch (NumberFormatException e) {
+      return false;
+    }
+  }
+
+  /**
+   * A request body of at most {@code limit} bytes, or empty when it is longer. No more than
+   * {@code limit + 1} bytes are read, so an oversized body costs no more memory than an accepted
+   * one, and the server never waits for the rest of it.
+   */
+  static Optional<byte[]> readBounded(InputStream in, int limit) throws IOException
+  {
+    byte[] body = in.readNBytes(limit + 1);
+    return body.length > limit ? Optional.empty() : Optional.of(body);
   }
 
   // ---------------------------------------------------------------- payloads
