@@ -22,8 +22,8 @@
   </description>
 
   <properties>
-    <maven.compiler.source>17</maven.compiler.source>
-    <maven.compiler.target>17</maven.compiler.target>
+    <maven.compiler.source>21</maven.compiler.source>
+    <maven.compiler.target>21</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
     <mcp-sdk.version>2.2.1</mcp-sdk.version>
@@ -67,7 +67,7 @@
     <log4j.version>2.26.1</log4j.version>
     <jspecify.version>1.0.1</jspecify.version>
     <!-- Versions and option for the nullaway profile, as cedar-parent sets them. -->
-    <error.prone.version>2.42.0</error.prone.version>
+    <error.prone.version>2.54.0</error.prone.version>
     <nullaway.version>0.14.4</nullaway.version>
     <nullaway.annotated.packages>org.metadatacenter.cedar.cee</nullaway.annotated.packages>
   </properties>
@@ -367,6 +367,7 @@
                 <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
                 <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
                 <arg>-XDcompilePolicy=simple</arg>
+                <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
                 <arg>--should-stop=ifError=FLOW</arg>
                 <arg>-Xmaxerrs</arg>
                 <arg>10000</arg>
