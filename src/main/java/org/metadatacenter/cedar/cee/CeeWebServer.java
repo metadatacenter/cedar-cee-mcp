@@ -2,6 +2,7 @@ package org.metadatacenter.cedar.cee;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.jspecify.annotations.Nullable;
@@ -11,6 +12,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -35,12 +37,18 @@ import java.util.concurrent.Executors;
  *   <li>{@code GET /s/{id}/data} — the session's mode, CEE config, template, and optional
  *       instance as one JSON object;</li>
  *   <li>{@code POST /s/{id}/submit} — the populated JSON-LD instance from the browser's Done
- *       button, answered with a 422 and the reason when what arrives names no template;</li>
+ *       button, answered with a 422 and the reason when what arrives names no template, and with a
+ *       413 when the body exceeds {@link #MAX_SUBMISSION_BYTES};</li>
  *   <li>{@code GET /health} — liveness probe.</li>
  * </ul>
  *
+ * <p>Every {@code GET} route also answers {@code HEAD}, without the body.
+ *
  * <p>The server starts lazily on the first tool call that needs it and is loopback-only; session
- * ids are unguessable UUIDs. That is the entire access-control story, by design (see DESIGN.md).
+ * ids are unguessable UUIDs. That is the access-control story, by design (see DESIGN.md). What a
+ * page in the same browser can do to the server is limited further by {@link WebSecurity}: a
+ * request naming a host other than loopback is refused, as is a write or WebSocket upgrade from
+ * another origin, and every response carries the security headers and a Content-Security-Policy.
  */
 final class CeeWebServer
 {
@@ -72,14 +80,36 @@ final class CeeWebServer
    */
   static final String BRIDGE_BASE_URL = "https://bridge.metadatacenter.org/";
 
+  /**
+   * The largest submission body accepted, in bytes. An instance a person fills in by hand is a few
+   * kilobytes, and one with every field repeated many times stays far below this. The cap stops a
+   * page in the same browser, or any local process, from making the server hold an unbounded body
+   * in memory.
+   */
+  static final int MAX_SUBMISSION_BYTES = 16 * 1024 * 1024;
+
   private static final ObjectMapper JACKSON = new ObjectMapper();
 
   private final SessionStore sessions;
+  private final int maxSubmissionBytes;
   private @Nullable HttpServer server; // guarded by this
 
   CeeWebServer(SessionStore sessions)
   {
+    this(sessions, MAX_SUBMISSION_BYTES);
+  }
+
+  /**
+   * @param maxSubmissionBytes the largest submission body accepted. Production uses
+   *                           {@link #MAX_SUBMISSION_BYTES}; a test passes a small cap so it can
+   *                           exceed the limit without allocating megabytes.
+   */
+  CeeWebServer(SessionStore sessions, int maxSubmissionBytes)
+  {
+    if (maxSubmissionBytes < 1 || maxSubmissionBytes == Integer.MAX_VALUE)
+      throw new IllegalArgumentException("submission limit out of range: " + maxSubmissionBytes);
     this.sessions = sessions;
+    this.maxSubmissionBytes = maxSubmissionBytes;
   }
 
   /** Start the server if it isn't running and return its base URL, e.g. {@code http://127.0.0.1:49213}. */
@@ -130,17 +160,27 @@ final class CeeWebServer
     try {
       String path = exchange.getRequestURI().getPath();
       String method = exchange.getRequestMethod();
+      boolean read = "GET".equals(method) || "HEAD".equals(method);
+      Headers request = exchange.getRequestHeaders();
 
-      if ("GET".equals(method) && "/health".equals(path)) {
+      if (!WebSecurity.isLoopbackHost(request.getFirst("Host"))) {
+        respond(exchange, 403, "text/plain",
+            "this server answers only to a loopback host name".getBytes(StandardCharsets.UTF_8));
+      } else if (WebSecurity.isCrossOrigin(method, request, exchange.getLocalAddress().getPort())) {
+        respond(exchange, 403, "text/plain", "cross-origin request refused".getBytes(StandardCharsets.UTF_8));
+      } else if (read && "/health".equals(path)) {
         respond(exchange, 200, "text/plain", "ok".getBytes(StandardCharsets.UTF_8));
-      } else if ("GET".equals(method) && CEE_BUNDLE_PATH.equals(path)) {
-        // Not session-scoped: one bundle serves every session, and the browser caches it once.
-        respond(exchange, 200, "text/javascript; charset=utf-8", resource(CEE_BUNDLE_RESOURCE));
-      } else if ("GET".equals(method) && path.startsWith(TOKENS_PATH)
+      } else if (read && CEE_BUNDLE_PATH.equals(path)) {
+        // Not session-scoped: one bundle serves every session. The browser may keep it, and asks
+        // again before using it, so a page served by a rebuilt jar never runs a stale bundle.
+        respond(exchange, 200, "text/javascript; charset=utf-8", resource(CEE_BUNDLE_RESOURCE),
+            WebSecurity.REVALIDATE, WebSecurity.RESOURCE_POLICY);
+      } else if (read && path.startsWith(TOKENS_PATH)
           && TOKEN_STYLESHEETS.contains(path.substring(TOKENS_PATH.length()))) {
-        respond(exchange, 200, "text/css; charset=utf-8", resource("/web" + path));
+        respond(exchange, 200, "text/css; charset=utf-8", resource("/web" + path),
+            WebSecurity.REVALIDATE, WebSecurity.RESOURCE_POLICY);
       } else if (path.startsWith("/s/")) {
-        routeSession(exchange, method, path);
+        routeSession(exchange, read, method, path);
       } else {
         respond(exchange, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8));
       }
@@ -152,7 +192,7 @@ final class CeeWebServer
     }
   }
 
-  private void routeSession(HttpExchange exchange, String method, String path) throws IOException
+  private void routeSession(HttpExchange exchange, boolean read, String method, String path) throws IOException
   {
     String[] parts = path.split("/"); // "", "s", "{id}", ("data" | "submit")?
     Optional<Session> found = parts.length >= 3 ? sessions.get(parts[2]) : Optional.empty();
@@ -162,9 +202,10 @@ final class CeeWebServer
     }
     Session session = found.get();
 
-    if ("GET".equals(method) && parts.length == 3) {
-      respond(exchange, 200, "text/html; charset=utf-8", hostPage());
-    } else if ("GET".equals(method) && parts.length == 4 && "data".equals(parts[3])) {
+    if (read && parts.length == 3) {
+      byte[] page = hostPage();
+      respond(exchange, 200, "text/html; charset=utf-8", page, WebSecurity.NO_STORE, hostPagePolicy(page));
+    } else if (read && parts.length == 4 && "data".equals(parts[3])) {
       respond(exchange, 200, "application/json", sessionData(session));
     } else if ("POST".equals(method) && parts.length == 4 && "submit".equals(parts[3])) {
       handleSubmit(exchange, session);
@@ -180,7 +221,19 @@ final class CeeWebServer
           "session is read-only; nothing to submit".getBytes(StandardCharsets.UTF_8));
       return;
     }
-    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+    // A declared length over the cap is refused before a byte of the body is read. A chunked body
+    // declares none, so the read itself stops one byte past the cap.
+    Optional<byte[]> bounded = declaresMoreThan(exchange.getRequestHeaders().getFirst("Content-Length"), maxSubmissionBytes)
+        ? Optional.empty()
+        : readBounded(exchange.getRequestBody(), maxSubmissionBytes);
+    if (bounded.isEmpty()) {
+      // The rest of the body is never read, so the connection cannot carry another request.
+      exchange.getResponseHeaders().set("Connection", "close");
+      respond(exchange, 413, "text/plain; charset=utf-8",
+          ("submitted metadata exceeds the limit of " + maxSubmissionBytes + " bytes").getBytes(StandardCharsets.UTF_8));
+      return;
+    }
+    String body = new String(bounded.get(), StandardCharsets.UTF_8);
     ObjectNode instance;
     try {
       instance = Json.asObject(body);
@@ -199,6 +252,33 @@ final class CeeWebServer
       return;
     }
     respond(exchange, 204, null, new byte[0]);
+  }
+
+  /**
+   * Whether a {@code Content-Length} header declares more than {@code limit} bytes. An absent
+   * header declares nothing. The JDK server refuses a malformed one before any handler runs, so a
+   * value that does not parse here is left to the bounded read.
+   */
+  static boolean declaresMoreThan(@Nullable String contentLength, long limit)
+  {
+    if (contentLength == null)
+      return false;
+    try {
+      return Long.parseLong(contentLength.trim()) > limit;
+    } catch (NumberFormatException e) {
+      return false;
+    }
+  }
+
+  /**
+   * A request body of at most {@code limit} bytes, or empty when it is longer. No more than
+   * {@code limit + 1} bytes are read, so an oversized body costs no more memory than an accepted
+   * one, and the server never waits for the rest of it.
+   */
+  static Optional<byte[]> readBounded(InputStream in, int limit) throws IOException
+  {
+    byte[] body = in.readNBytes(limit + 1);
+    return body.length > limit ? Optional.empty() : Optional.of(body);
   }
 
   // ---------------------------------------------------------------- payloads
@@ -252,6 +332,13 @@ final class CeeWebServer
     return resource("/web/session.html");
   }
 
+  /** The host page's Content-Security-Policy, which admits the inline script of exactly this page. */
+  static String hostPagePolicy(byte[] page)
+  {
+    return WebSecurity.hostPagePolicy(new String(page, StandardCharsets.UTF_8),
+        List.of(TERMINOLOGY_BASE_URL, BRIDGE_BASE_URL));
+  }
+
   /**
    * A static resource from the jar. The CEE bundle is staged there by the build, so a jar that was
    * assembled without it would fail here rather than in the browser, where the symptom would be a
@@ -266,13 +353,23 @@ final class CeeWebServer
     }
   }
 
+  /** A response that is never cached and may load nothing: session data, submissions and errors. */
   private static void respond(HttpExchange exchange, int status, @Nullable String contentType, byte[] body)
       throws IOException
   {
+    respond(exchange, status, contentType, body, WebSecurity.NO_STORE, WebSecurity.RESOURCE_POLICY);
+  }
+
+  private static void respond(HttpExchange exchange, int status, @Nullable String contentType, byte[] body,
+      String cacheControl, String contentSecurityPolicy) throws IOException
+  {
+    Headers headers = exchange.getResponseHeaders();
     if (contentType != null)
-      exchange.getResponseHeaders().set("Content-Type", contentType);
-    exchange.sendResponseHeaders(status, status == 204 ? -1 : body.length);
-    if (status != 204)
+      headers.set("Content-Type", contentType);
+    WebSecurity.apply(headers, cacheControl, contentSecurityPolicy);
+    boolean bodiless = status == 204 || "HEAD".equals(exchange.getRequestMethod());
+    exchange.sendResponseHeaders(status, bodiless ? -1 : body.length);
+    if (!bodiless)
       exchange.getResponseBody().write(body);
   }
 }

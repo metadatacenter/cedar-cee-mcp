@@ -216,6 +216,32 @@ final class EndToEndStdioIT
     assertTrue(collected.contains("Alice"), collected);
   }
 
+  @Test @Order(5) void shaded_jar_serves_its_security_headers_and_refuses_cross_origin_writes() throws Exception
+  {
+    String timedOut = toolText(call("fill_instance", Map.of("template", TEMPLATE_JSON, "timeout_seconds", 1)));
+    String url = urlIn(timedOut);
+    assertNotNull(url, timedOut);
+
+    // The policy names the inline script by digest, so it must be computed from the page the jar
+    // actually holds; a stale or reshaded page would leave the browser running nothing.
+    HttpResponse<String> page = get(url);
+    assertEquals(CeeWebServer.hostPagePolicy(page.body().getBytes(StandardCharsets.UTF_8)),
+        page.headers().firstValue("Content-Security-Policy").orElse(""));
+    assertEquals("nosniff", page.headers().firstValue("X-Content-Type-Options").orElse(""));
+    assertEquals("DENY", page.headers().firstValue("X-Frame-Options").orElse(""));
+    assertEquals("no-referrer", page.headers().firstValue("Referrer-Policy").orElse(""));
+    assertEquals("no-store", page.headers().firstValue("Cache-Control").orElse(""));
+    assertTrue(page.headers().firstValue("Server").isEmpty(), "the server names no product or version");
+
+    HttpResponse<String> foreign = HTTP.send(HttpRequest.newBuilder(URI.create(url + "/submit"))
+            .header("Content-Type", "application/json")
+            .header("Origin", "https://evil.example")
+            .POST(HttpRequest.BodyPublishers.ofString(INSTANCE_JSON)).build(),
+        HttpResponse.BodyHandlers.ofString());
+    assertEquals(403, foreign.statusCode(), "a write from another origin is refused");
+    assertEquals(404, get(url.substring(0, url.indexOf("/s/")) + "/.git/HEAD").statusCode());
+  }
+
   // ---------------------------------------------------------------- JSON-RPC plumbing
 
   private static JsonNode call(String toolName, Map<String, Object> arguments) throws IOException

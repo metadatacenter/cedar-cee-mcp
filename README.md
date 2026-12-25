@@ -49,6 +49,12 @@ and opens it in your browser; nothing is deployed, hosted, or shared (mechanics 
 [How it works](#how-it-works) below). See [DESIGN.md](./DESIGN.md) for the principles and
 the [CEDAR MCP Servers Roadmap](https://github.com/metadatacenter/cedar-development/blob/develop/ops/MCP-ROADMAP.md) for deferred work.
 
+Templates with bound value constraints require model 1.7. The bundled editor accepts model
+1.7, enforces the effective `_valueConstraints` rules snapshot, and keeps `_valueConstraintRef`
+intact. Fetch the stored template with `get_template` and `format: json`. A YAML reference lacks the
+effective rules. The session refuses that input, an inexact revision, a missing snapshot
+or an older model marker on a bound field or its ancestors.
+
 ## Example workflow
 
 Natural-language prompts the user gives the LLM, and what happens. Compact YAML is the primary
@@ -149,6 +155,8 @@ through `cedar-artifact-library` before it reaches the editor; JSON passes throu
 For a returned instance in compact YAML, convert with `cedar-artifact-mcp`'s
 `render_instance_artifact` and `format: yaml`.
 
+The bundled editor (2.0.52) can fill Boolean and Duration fields.
+
 Pre-filling `fill_instance` with an existing instance requires a complete CEDAR JSON instance —
 the all-fields-present form the editor expects. `cedar-artifact-mcp`'s
 `render_instance_artifact` with `format: json`, given the template, produces exactly that form.
@@ -185,7 +193,7 @@ editing the config.
 
 ## Requirements
 
-- Java 17+, Maven 3.9+. The build pins released `cedar-artifact-library:3.0.6` and resolves it
+- Java 21+, Maven 3.9+. The build pins released `cedar-artifact-library:3.0.9` and resolves it
   and the other released CEDAR Java artifacts from the anonymous-read BMIR Nexus repository
   declared in `pom.xml`.
 - A browser. The CEE bundle is served locally, so the only network the form needs is CEDAR's
@@ -213,6 +221,11 @@ npm ci
 npx playwright install chromium firefox webkit
 npm test
 ```
+
+The default gate verifies a bound model 1.7 template end to end: the editor flags an invalid
+answer, accepts a correction, and returns the collected JSON-LD intact while keeping the binding
+snapshot unchanged. It also checks that the server refuses unsupported binding versions before
+opening a session.
 
 On Linux, install the browser system libraries once with
 `npx playwright install-deps chromium firefox webkit`. CI runs both Maven verification and this
@@ -246,7 +259,7 @@ template and confirm the form renders read-only in the opened tab; then `fill_in
 value, press **Done**, and confirm the instance comes back. This end-to-end loop — bundle load,
 read-only rendering, editable rendering, a controlled term resolved against the terminology
 service, Done → submit → returned instance — has been verified against CEE
-`2.0.46`. Watch the browser console while you do: CEE reports a configuration
+`2.0.52`. Watch the browser console while you do: CEE reports a configuration
 key it does not read, and that is how a stale key is found.
 
 ## License

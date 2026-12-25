@@ -131,6 +131,7 @@
     };
 
     cee.config = data.config;
+    const configurationProblems = problems.length;
     if (data.instanceObject) {
       cee.templateAndInstanceObject = {
         templateObject: data.templateObject,
@@ -138,6 +139,16 @@
       };
     } else {
       cee.templateObject = data.templateObject;
+    }
+
+    // CEE reports input rejection synchronously. A rejected template leaves an empty
+    // editor, so never offer Done. Configuration warnings alone remain non-blocking.
+    if (problems.length > configurationProblems) {
+      const version = data.templateObject?.['schema:schemaVersion'];
+      const model = version ? ' (model ' + version + ')' : '';
+      setStatus('The editor could not open this form' + model
+        + '. Check the supplied data and the editor’s supported model version.', true);
+      return;
     }
 
     let status;
@@ -168,6 +179,9 @@
       const response = await fetch('/s/' + sessionId + '/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // The server refuses a write from another origin. Under the page's no-referrer policy a
+        // browser may send this write's origin as "null", so the request states its own.
+        referrerPolicy: 'same-origin',
         body: JSON.stringify(metadata)
       });
       if (response.ok) {

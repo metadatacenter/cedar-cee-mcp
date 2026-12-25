@@ -15,6 +15,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 final class JsonTest
 {
+  @Test void typed_boolean_yaml_is_native_or_refused_before_conversion()
+  {
+    for (String value : List.of("false", "true", "null")) {
+      String yaml = instanceWithValue(value).replace("    value:", "    datatype: xsd:boolean\n    value:");
+      if (org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field"))
+        assertEquals(value, Json.toObject(yaml).path("Answer").path("@value").toString());
+      else org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Json.toObject(yaml));
+    }
+  }
+
+  @Test void typed_boolean_json_keeps_native_answers_and_blank()
+  {
+    for (String value : List.of("false", "true", "null")) {
+      String json = "{\"Answer\":{\"@type\":\"xsd:boolean\",\"@value\":" + value + "}}";
+      assertEquals(json, Json.compact(Json.toObject(json)));
+    }
+  }
+
   private static String instanceWithValue(String spelling)
   {
     return "type: instance\nname: X\nisBasedOn: \"https://repo.metadatacenter.org/templates/abc\"\n"
