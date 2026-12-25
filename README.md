@@ -155,9 +155,7 @@ through `cedar-artifact-library` before it reaches the editor; JSON passes throu
 For a returned instance in compact YAML, convert with `cedar-artifact-mcp`'s
 `render_instance_artifact` and `format: yaml`.
 
-The bundled editor (2.0.46) predates Boolean and Duration fields.
-`fill_instance` refuses templates containing either kind before opening a session,
-including fields inside repeated elements.
+The bundled editor (2.0.52) can fill Boolean and Duration fields.
 
 Pre-filling `fill_instance` with an existing instance requires a complete CEDAR JSON instance —
 the all-fields-present form the editor expects. `cedar-artifact-mcp`'s
@@ -261,7 +259,7 @@ template and confirm the form renders read-only in the opened tab; then `fill_in
 value, press **Done**, and confirm the instance comes back. This end-to-end loop — bundle load,
 read-only rendering, editable rendering, a controlled term resolved against the terminology
 service, Done → submit → returned instance — has been verified against CEE
-`2.0.46`. Watch the browser console while you do: CEE reports a configuration
+`2.0.52`. Watch the browser console while you do: CEE reports a configuration
 key it does not read, and that is how a stale key is found.
 
 ## License
