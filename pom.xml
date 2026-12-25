@@ -48,7 +48,7 @@
     <cee.registry>https://nexus.bmir.stanford.edu/repository/npm-cedar</cee.registry>
     <cee.package>@org.metadatacenter/cedar-embeddable-editor</cee.package>
     <cee.tarball.name>cedar-embeddable-editor</cee.tarball.name>
-    <cedar-artifact-library.version>3.0.10</cedar-artifact-library.version>
+    <cedar-artifact-library.version>3.0.12</cedar-artifact-library.version>
     <!--
       Matched to what cedar-artifact-library brings, so this server parses session payloads with
       the databind its own dependency was built against. jackson-annotations is deliberately not
