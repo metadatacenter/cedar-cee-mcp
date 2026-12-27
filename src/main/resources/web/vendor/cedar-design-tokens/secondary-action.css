@@ -1,9 +1,9 @@
 .cedar-secondary-action {
   box-sizing: border-box;
-  min-height: var(--cedar-control-height, var(--cedar-control-height-default));
-  padding: 0 var(--cedar-space-3);
-  border: 1px solid var(--cedar-control-border, var(--cedar-control-border-default));
-  border-radius: var(--cedar-radius);
+  min-height: var(--cedar-control-height, var(--cedar-control-height-default, 36px));
+  padding: 0 var(--cedar-space-3, 12px);
+  border: 1px solid var(--cedar-control-border, var(--cedar-control-border-default, rgba(0, 0, 0, 0.45)));
+  border-radius: var(--cedar-radius, 4px);
   background: var(--cedar-surface-raised, #ffffff);
   color: var(--cedar-color-primary, #0f7686);
   font: inherit;
