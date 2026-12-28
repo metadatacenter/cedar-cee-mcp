@@ -3,10 +3,19 @@ package org.metadatacenter.cedar.cee;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+import org.metadatacenter.artifacts.model.core.ElementInstanceArtifact;
+import org.metadatacenter.artifacts.model.core.ElementSchemaArtifact;
+import org.metadatacenter.artifacts.model.core.ParentInstanceArtifact;
+import org.metadatacenter.artifacts.model.core.ParentSchemaArtifact;
+import org.metadatacenter.artifacts.model.core.TemplateInstanceArtifact;
+import org.metadatacenter.artifacts.model.core.TemplateSchemaArtifact;
 import org.metadatacenter.artifacts.model.core.Version;
 import org.metadatacenter.artifacts.model.reader.ArtifactSourceParser;
+import org.metadatacenter.artifacts.model.reader.JsonArtifactReader;
 import org.metadatacenter.artifacts.model.reader.YamlArtifactReader;
 import org.metadatacenter.artifacts.model.renderer.JsonArtifactRenderer;
+import org.metadatacenter.model.ModelNodeNames;
 
 import java.io.IOException;
 import java.net.URI;
@@ -25,9 +34,15 @@ import java.util.Map;
 final class Json
 {
   private static final ObjectMapper JACKSON = new ObjectMapper();
-  // Compact-mode reader: accepts the lean authoring YAML (an absent modelVersion defaults).
-  private static final YamlArtifactReader YAML_READER = new YamlArtifactReader(true);
+  private static final JsonArtifactReader JSON_READER = new JsonArtifactReader();
+  private static final YamlArtifactReader COMPACT_YAML_READER = new YamlArtifactReader(true);
+  private static final YamlArtifactReader EXPANDED_YAML_READER = new YamlArtifactReader(false);
   private static final JsonArtifactRenderer JSON_RENDERER = new JsonArtifactRenderer();
+
+  private static YamlArtifactReader schemaReaderFor(LinkedHashMap<String, Object> map)
+  {
+    return map.containsKey("modelVersion") ? EXPANDED_YAML_READER : COMPACT_YAML_READER;
+  }
 
   private Json() {}
 
@@ -52,12 +67,155 @@ final class Json
       throw new IllegalArgumentException("A YAML constraint names a revision without its effective rules. "
           + "Fetch the stored template with get_template and format: json.");
     return switch (type) {
-      case "template" -> JSON_RENDERER.renderTemplateSchemaArtifact(YAML_READER.readTemplateSchemaArtifact(map));
-      case "element" -> JSON_RENDERER.renderElementSchemaArtifact(YAML_READER.readElementSchemaArtifact(map));
-      case "instance" -> JSON_RENDERER.renderTemplateInstanceArtifact(YAML_READER.readTemplateInstanceArtifact(map));
-      case "element-instance" -> JSON_RENDERER.renderElementInstanceArtifact(YAML_READER.readElementInstanceArtifact(map));
-      default -> JSON_RENDERER.renderFieldSchemaArtifact(YAML_READER.readFieldSchemaArtifact(map));
+      case "template" -> JSON_RENDERER.renderTemplateSchemaArtifact(schemaReaderFor(map).readTemplateSchemaArtifact(map));
+      case "element" -> JSON_RENDERER.renderElementSchemaArtifact(schemaReaderFor(map).readElementSchemaArtifact(map));
+      case "instance" -> JSON_RENDERER.renderTemplateInstanceArtifact(EXPANDED_YAML_READER.readTemplateInstanceArtifact(map));
+      case "element-instance" -> JSON_RENDERER.renderElementInstanceArtifact(EXPANDED_YAML_READER.readElementInstanceArtifact(map));
+      default -> JSON_RENDERER.renderFieldSchemaArtifact(schemaReaderFor(map).readFieldSchemaArtifact(map));
     };
+  }
+
+  /**
+   * Parse an instance artifact against its already-parsed template JSON.
+   *
+   * <p>JSON instances pass through unchanged (preserving exact user/test bytes) after verifying
+   * that none of their {@code @context} property IRIs conflict with the template. Sparse YAML
+   * instances are completed against the template via {@code renderTemplateInstanceArtifact(template,
+   * instance)} so empty slots and the template's child property IRIs reach the CEE intact, while
+   * preserving entered values and dynamic attribute mappings and rejecting conflicting identities.
+   */
+  static ObjectNode instanceToObject(String instanceText, ObjectNode templateJson)
+  {
+    if (looksLikeJson(instanceText)) {
+      ObjectNode instanceJson = asObject(instanceText);
+      checkContextConflicts(templateJson, instanceJson, "");
+      return instanceJson;
+    }
+
+    LinkedHashMap<String, Object> map = parseYamlMap(instanceText);
+    String type = map.get("type") == null ? "" : String.valueOf(map.get("type"));
+    if (!"instance".equals(type))
+      return toObject(instanceText);
+    if (!org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field")
+        && hasBooleanAnswer(map))
+      throw new IllegalArgumentException("This reader cannot preserve Boolean answers. Supply CEDAR JSON.");
+
+    TemplateInstanceArtifact instance = EXPANDED_YAML_READER.readTemplateInstanceArtifact(map);
+    TemplateSchemaArtifact template = tryReadTemplate(templateJson);
+    if (template == null)
+      return JSON_RENDERER.renderTemplateInstanceArtifact(instance);
+
+    checkModelContextConflicts(template, instance, "");
+    return JSON_RENDERER.renderTemplateInstanceArtifact(template, instance);
+  }
+
+  private static @Nullable TemplateSchemaArtifact tryReadTemplate(
+      ObjectNode templateJson)
+  {
+    try {
+      return JSON_READER.readTemplateSchemaArtifact(templateJson);
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private static void checkModelContextConflicts(
+      ParentSchemaArtifact schema, ParentInstanceArtifact instance, String prefix)
+  {
+    Map<String, URI> schemaUris = schema.getChildPropertyUris();
+    Map<String, URI> instanceContext = instance.jsonLdContext();
+    for (Map.Entry<String, URI> entry : schemaUris.entrySet()) {
+      String childKey = entry.getKey();
+      URI expected = entry.getValue();
+      if (!instanceContext.containsKey(childKey))
+        continue;
+      boolean namespaceOnly = ModelNodeNames.INSTANCE_ARTIFACT_CONTEXT_PREFIX_MAPPINGS.containsKey(childKey)
+          && !instance.childKeys().contains(childKey);
+      if (namespaceOnly)
+        continue;
+      URI actual = instanceContext.get(childKey);
+      if (!expected.equals(actual)) {
+        String path = prefix.isEmpty() ? childKey : prefix + "/" + childKey;
+        throw new IllegalArgumentException("conflicting property IRI for '" + path
+            + "': instance maps it to " + actual + ", but template maps it to " + expected);
+      }
+    }
+    for (Map.Entry<String, ElementSchemaArtifact> elemEntry : schema.elementSchemas().entrySet()) {
+      String elemKey = elemEntry.getKey();
+      ElementSchemaArtifact childSchema = elemEntry.getValue();
+      String childPrefix = prefix.isEmpty() ? elemKey : prefix + "/" + elemKey;
+      if (childSchema.isMultiple()) {
+        List<ElementInstanceArtifact> list = instance.multiInstanceElementInstances().get(elemKey);
+        if (list != null)
+          for (int i = 0; i < list.size(); i++)
+            checkModelContextConflicts(childSchema, list.get(i), childPrefix + "[" + i + "]");
+      } else {
+        ElementInstanceArtifact nested = instance.singleInstanceElementInstances().get(elemKey);
+        if (nested != null)
+          checkModelContextConflicts(childSchema, nested, childPrefix);
+      }
+    }
+  }
+
+  /**
+   * Check a raw JSON instance against a JSON Schema template for conflicting child @context IRIs
+   * without requiring the template or instance to pass full model parsing (so synthetic JSON test
+   * fixtures still pass through untouched).
+   */
+  private static void checkContextConflicts(JsonNode schemaNode, JsonNode instanceNode, String prefix)
+  {
+    JsonNode schemaContextProps = schemaNode.path("properties").path("@context").path("properties");
+    JsonNode instanceContext = instanceNode.path("@context");
+    if (schemaContextProps.isObject() && instanceContext.isObject()) {
+      var fields = schemaContextProps.fields();
+      while (fields.hasNext()) {
+        Map.Entry<String, JsonNode> entry = fields.next();
+        String key = entry.getKey();
+        JsonNode enumNode = entry.getValue().path("enum");
+        if (!enumNode.isArray() || enumNode.size() != 1 || !enumNode.get(0).isTextual())
+          continue;
+        String expected = enumNode.get(0).asText();
+        JsonNode actualNode = instanceContext.get(key);
+        if (actualNode == null || !actualNode.isTextual())
+          continue;
+        boolean namespaceOnly = ModelNodeNames.INSTANCE_ARTIFACT_CONTEXT_PREFIX_MAPPINGS.containsKey(key)
+            && !instanceNode.has(key);
+        if (namespaceOnly)
+          continue;
+        String actual = actualNode.asText();
+        if (!expected.equals(actual)) {
+          String path = prefix.isEmpty() ? key : prefix + "/" + key;
+          throw new IllegalArgumentException("conflicting property IRI for '" + path
+              + "': instance maps it to " + actual + ", but template maps it to " + expected);
+        }
+      }
+    }
+
+    JsonNode schemaProps = schemaNode.path("properties");
+    if (!schemaProps.isObject() || !instanceNode.isObject())
+      return;
+    var childFields = schemaProps.fields();
+    while (childFields.hasNext()) {
+      Map.Entry<String, JsonNode> entry = childFields.next();
+      String key = entry.getKey();
+      if (key.startsWith("@") || key.startsWith("schema:") || key.startsWith("pav:") || key.startsWith("oslc:"))
+        continue;
+      JsonNode childSchema = entry.getValue();
+      JsonNode childInstance = instanceNode.get(key);
+      if (childInstance == null || childInstance.isNull())
+        continue;
+      String childPrefix = prefix.isEmpty() ? key : prefix + "/" + key;
+      if (childSchema.has("items") && childInstance.isArray()) {
+        JsonNode itemSchema = childSchema.path("items");
+        if (ModelNodeNames.ELEMENT_SCHEMA_ARTIFACT_TYPE_IRI.equals(itemSchema.path("@type").asText())) {
+          for (int i = 0; i < childInstance.size(); i++)
+            checkContextConflicts(itemSchema, childInstance.get(i), childPrefix + "[" + i + "]");
+        }
+      } else if (ModelNodeNames.ELEMENT_SCHEMA_ARTIFACT_TYPE_IRI.equals(childSchema.path("@type").asText())
+          && childInstance.isObject()) {
+        checkContextConflicts(childSchema, childInstance, childPrefix);
+      }
+    }
   }
 
   private static boolean hasBooleanAnswer(Object node)

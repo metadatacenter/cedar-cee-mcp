@@ -125,7 +125,7 @@ final class CeeTools
       ObjectNode instanceJson;
       try {
         templateJson = artifactJson(args, "template");
-        instanceJson = artifactJson(args, "instance");
+        instanceJson = Json.instanceToObject(required(args, "instance"), templateJson);
       } catch (RuntimeException e) {
         return error("could not read the artifacts: " + e.getMessage());
       }
@@ -142,10 +142,12 @@ final class CeeTools
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put("template", templateProperty());
     properties.put("instance", Map.of("type", "string", "description",
-        "Optional instance to pre-fill the form with, as YAML; CEDAR JSON-LD is also accepted. Must be "
-            + "a complete instance (every template field present) for the editor to render it — "
-            + "cedar-artifact-mcp's render_instance_artifact with format: json, given the "
-            + "template, produces exactly that. Omit to start from an empty form."));
+        "Optional instance to pre-fill the form with, as YAML or CEDAR JSON-LD. A sparse YAML "
+            + "instance is automatically completed against the template (or can be pre-rendered to "
+            + "JSON-LD with render_instance_artifact), carrying the template's child property IRIs "
+            + "into @context while preserving entered values and dynamic "
+            + "attribute mappings). Conflicting property IRIs between template and instance are "
+            + "rejected. Omit to start from an empty form."));
     properties.put("timeout_seconds", Map.of("type", "integer", "description",
         "How long this call waits for the user to press Done before returning control to the "
             + "conversation (default " + DEFAULT_FILL_TIMEOUT_SECONDS + ", max "
@@ -176,7 +178,7 @@ final class CeeTools
         templateJson = artifactJson(args, "template");
         String instanceText = str(args, "instance");
         if (instanceText != null && !instanceText.isBlank())
-          instanceJson = artifactJson(args, "instance");
+          instanceJson = Json.instanceToObject(instanceText, templateJson);
       } catch (RuntimeException e) {
         return error("could not read the artifacts: " + e.getMessage());
       }
