@@ -45,8 +45,8 @@ public final class CedarCeeMcpServer
         if (version != null && !version.isBlank() && !version.startsWith("${"))
           return version;
       }
-    } catch (java.io.IOException ignored) {
-      // fall through to the sentinel below
+    } catch (java.io.IOException | IllegalArgumentException ignored) {
+      // Properties.load also rejects malformed Unicode escapes.
     }
     return "unknown";
   }
@@ -87,9 +87,10 @@ public final class CedarCeeMcpServer
 
     return McpSchema.Tool.builder("ping", schema)
         .title("ping")
-        .description("Echoes the supplied message, with the server name and version appended. "
-            + "Verifies the MCP server is reachable and reports which build is running. Does not "
-            + "open a browser or start the web server.")
+        .description("Echoes the message with the running MCP server name and build version. "
+            + "Reports the embedded CEE version and SHA-256 of cedar-embeddable-editor.js, "
+            + "or says the identity is unavailable if verification fails. "
+            + "Opens no browser, starts no web server and makes no network requests.")
         .build();
   }
 
@@ -101,7 +102,8 @@ public final class CedarCeeMcpServer
 
     return McpSchema.CallToolResult.builder()
         .content(List.of(McpSchema.TextContent.builder(
-            "pong: " + message + " (" + SERVER_NAME + " " + SERVER_VERSION + ")").build()))
+            "pong: " + message + " (" + SERVER_NAME + " " + SERVER_VERSION + ") "
+                + CeeBundleIdentity.DESCRIPTION).build()))
         .isError(false)
         .build();
   }

@@ -55,7 +55,7 @@ final class CeeWebServer
   /** Where the host page loads the CEE bundle from; served by {@link #route} out of the jar. */
   static final String CEE_BUNDLE_PATH = "/cee/cedar-embeddable-editor.js";
 
-  private static final String CEE_BUNDLE_RESOURCE = "/web/cedar-embeddable-editor.js";
+  static final String CEE_BUNDLE_RESOURCE = "/web/cedar-embeddable-editor.js";
 
   /**
    * Where the host page links the shared design tokens from. The compiled stylesheets are vendored

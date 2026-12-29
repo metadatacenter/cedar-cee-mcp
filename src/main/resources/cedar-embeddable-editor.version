@@ -1,0 +1,2 @@
+version=${cee.version}
+sha256=${cee.sha256}

@@ -163,9 +163,8 @@
 
   <build>
     <resources>
-      <!-- Filter only the .version stamp so ${project.version} is interpolated into it at build
-           time; copy every other resource verbatim (e.g. web/session.html), since filtering would
-           corrupt templated markup that uses ${...}. -->
+      <!-- Filter only the MCP and CEE .version stamps. Filtering other resources such as
+           web/session.html would corrupt templated markup that uses ${...}. -->
       <resource>
         <directory>src/main/resources</directory>
         <filtering>true</filtering>
