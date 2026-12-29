@@ -223,6 +223,14 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <version>3.7.0</version>
+        <configuration>
+          <!-- The test JVM checks the packaged server independently of its filtered resources. -->
+          <systemPropertyVariables>
+            <expected.mcp.version>${project.version}</expected.mcp.version>
+            <expected.cee.version>${cee.version}</expected.cee.version>
+            <expected.cee.sha256>${cee.sha256}</expected.cee.sha256>
+          </systemPropertyVariables>
+        </configuration>
         <executions>
           <execution>
             <goals>

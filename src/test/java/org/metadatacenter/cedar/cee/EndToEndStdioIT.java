@@ -22,10 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,6 +50,9 @@ final class EndToEndStdioIT
   private static final ObjectMapper JACKSON = new ObjectMapper();
   private static final HttpClient HTTP = HttpClient.newHttpClient();
   private static final long READ_DEADLINE_MILLIS = 30_000;
+  private static final String MCP_VERSION = System.getProperty("expected.mcp.version");
+  private static final String CEE_VERSION = System.getProperty("expected.cee.version");
+  private static final String CEE_SHA256 = System.getProperty("expected.cee.sha256");
 
   private static final String TEMPLATE_JSON =
       "{\"@type\": \"https://schema.metadatacenter.org/core/Template\", \"schema:name\": \"IT Template\"}";
@@ -63,12 +67,8 @@ final class EndToEndStdioIT
 
   @BeforeAll static void startShadedJar() throws IOException
   {
-    Path jar;
-    try (Stream<Path> target = Files.list(Path.of("target"))) {
-      jar = target.filter(p -> p.getFileName().toString().endsWith("-all.jar")).findFirst()
-          .orElseThrow(() -> new IllegalStateException(
-              "shaded jar not found in target/ — the IT runs after package (mvn verify)"));
-    }
+    Path jar = Path.of("target", "cedar-cee-mcp-" + MCP_VERSION + "-all.jar");
+    assertTrue(Files.isRegularFile(jar), "missing " + jar + " — the IT runs after package (mvn verify)");
 
     // A PATH with only no-op browser-opener shims, so BrowserOpener cannot open anything.
     Path shims = Files.createTempDirectory("cee-it-shims");
@@ -92,6 +92,7 @@ final class EndToEndStdioIT
         "capabilities", Map.of(),
         "clientInfo", Map.of("name", "it", "version", "0")));
     assertEquals("cedar-cee-mcp", initialized.at("/result/serverInfo/name").asText());
+    assertEquals(MCP_VERSION, initialized.at("/result/serverInfo/version").asText());
     notify("notifications/initialized");
   }
 
@@ -161,10 +162,31 @@ final class EndToEndStdioIT
     assertEquals(java.util.List.of(), problems);
   }
 
-  @Test @Order(2) void ping_round_trips() throws IOException
+  @Test @Order(1) void ping_advertises_the_bundle_diagnostic_with_the_original_schema() throws IOException
   {
-    assertTrue(toolText(call("ping", Map.of("message", "it"))).startsWith("pong: it ("),
-        "ping reply should echo the message and append the server name and version");
+    JsonNode ping = request("tools/list", Map.of()).at("/result/tools").valueStream()
+        .filter(tool -> "ping".equals(tool.path("name").asText())).findFirst().orElseThrow();
+    String description = ping.path("description").asText();
+    for (String detail : new String[] {"MCP", "build version", "CEE version", "SHA-256",
+        "cedar-embeddable-editor.js", "unavailable", "no browser", "no web server", "no network requests"})
+      assertTrue(description.contains(detail), description);
+    assertEquals(JACKSON.readTree("""
+        {"type":"object","properties":{"message":{"type":"string","description":"Arbitrary string to echo back."}},
+         "required":["message"],"additionalProperties":false}
+        """), ping.get("inputSchema"));
+  }
+
+  @Test @Order(2) void ping_round_trips_before_any_session() throws IOException
+  {
+    String message = "it (check)\nλ";
+    JsonNode reply = call("ping", Map.of("message", message));
+    assertFalse(reply.has("error"), reply::toString);
+    assertEquals(JACKSON.getNodeFactory().booleanNode(false), reply.at("/result/isError"));
+    assertEquals(1, reply.at("/result/content").size());
+    assertEquals("text", reply.at("/result/content/0/type").asText());
+    assertEquals("pong: " + message + " (cedar-cee-mcp " + MCP_VERSION + ") CEE " + CEE_VERSION
+        + " SHA-256 " + CEE_SHA256, toolText(reply));
+    assertEquals("No sessions yet.", toolText(call("list_sessions", Map.of())));
   }
 
   @Test @Order(3) void shaded_jar_serves_the_host_page_and_session_data() throws Exception
@@ -183,10 +205,16 @@ final class EndToEndStdioIT
     // The bundle itself: staged into the jar by the build, and served whole. A jar assembled
     // without it would leave a page that loads and then does nothing.
     String base = url.substring(0, url.indexOf("/s/"));
-    HttpResponse<String> bundle = get(base + CeeWebServer.CEE_BUNDLE_PATH);
+    HttpResponse<byte[]> bundle = HTTP.send(
+        HttpRequest.newBuilder(URI.create(base + CeeWebServer.CEE_BUNDLE_PATH)).GET().build(),
+        HttpResponse.BodyHandlers.ofByteArray());
     assertEquals(200, bundle.statusCode(), "the CEE bundle is served from the jar");
-    assertTrue(bundle.body().length() > 1_000_000,
-        "the whole bundle is served, got " + bundle.body().length() + " bytes");
+    assertTrue(bundle.body().length > 1_000_000,
+        "the whole bundle is served, got " + bundle.body().length + " bytes");
+    String servedHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bundle.body()));
+    assertEquals(CEE_SHA256, servedHash, "the served bytes must match the build pin");
+    assertEquals("pong: served (cedar-cee-mcp " + MCP_VERSION + ") CEE " + CEE_VERSION
+        + " SHA-256 " + servedHash, toolText(call("ping", Map.of("message", "served"))));
 
     HttpResponse<String> data = get(url + "/data");
     assertEquals(200, data.statusCode());
