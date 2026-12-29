@@ -44,8 +44,8 @@ supplies the **ontology terms** they bind to,
 [`cedar-artifact-rest-mcp`](https://github.com/metadatacenter/cedar-artifact-rest-mcp) **persists** them to a CEDAR
 server — and this one is where a person **sees and completes** them.
 
-Everything runs on your own machine — each tool serves a private page from the MCP server itself
-and opens it in your browser; nothing is deployed, hosted, or shared (mechanics in
+Everything runs on your own machine. The display and fill tools serve a private page from the
+MCP server itself and open it in your browser (mechanics in
 [How it works](#how-it-works) below). See [DESIGN.md](./DESIGN.md) for the principles and
 the [CEDAR MCP Servers Roadmap](https://github.com/metadatacenter/cedar-development/blob/develop/ops/MCP-ROADMAP.md) for deferred work.
 
@@ -147,7 +147,7 @@ ba242ba9-1c3b-4491-950c-c8d7f4291e04  FILL  http://127.0.0.1:52144/s/ba242ba9-1c
 | `fill_instance(template, instance?, timeout_seconds?, language?)` | Presents an editable form for populating an instance of the template. Waits up to `timeout_seconds` (default 120) for the user to press **Done** and returns the populated instance (JSON-LD, exactly as the editor produced it). If the user is still working, the call returns control to the conversation — the form stays open indefinitely, and `collect_instance` retrieves the result whenever the user finishes. Nothing expires. |
 | `collect_instance(session_id)` | Fetches the submitted instance after the fact — the non-blocking half of fill. Latest Done press wins. |
 | `list_sessions()` | What is currently showing: id, mode, URL, age, submitted state. |
-| `ping(message)` | Echo; verifies the server is reachable. |
+| `ping(message)` | Echoes the message and reports the running MCP build, embedded CEE version and JavaScript SHA-256. |
 
 The `template` and `instance` arguments accept compact, read-only YAML — the primary display form — or CEDAR JSON,
 the JSON Schema and JSON-LD forms the CEE natively consumes. YAML is converted to CEDAR JSON
@@ -190,6 +190,19 @@ There is nothing to configure. Registration for Claude Code (`~/.claude.json`):
 
 Use the absolute path to `java`; GUI clients don't inherit shell `PATH`. Restart the client after
 editing the config.
+
+### Check the running editor
+
+In the connected client, call this server's `ping` tool with `{"message":"check editor"}`.
+The version in parentheses belongs to `cedar-cee-mcp`. Compare the following CEE version and
+SHA-256 of `cedar-embeddable-editor.js` with `cee.version` and `cee.sha256` in the intended
+[pom.xml](./pom.xml). The first ping verifies the bundled bytes and caches the result.
+It opens no browser, starts no HTTP listener and makes no network requests.
+
+Replacing the jar leaves an existing JVM running the old build. Finish any open sessions,
+restart the client or stop the server so the client respawns it, then ping again. If the CEE details are absent,
+different or marked `CEE identity unavailable`, check the configured jar path and rebuild with
+`./mvnw verify` if needed.
 
 ## Requirements
 
@@ -241,18 +254,24 @@ isolation, and recovery from bundle/session-data loading failures. Every case ru
 
 ## Smoke test
 
-Protocol-level (no browser):
+For a protocol check without a browser, run `java -jar target/cedar-cee-mcp.jar` in a terminal.
+Paste this line and wait for the capabilities and server information.
 
-```bash
-cat <<'EOF' | java -jar target/cedar-cee-mcp.jar
+```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}
+```
+
+Paste the following lines and keep stdin open until both replies arrive.
+
+```jsonl
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ping","arguments":{"message":"hello"}}}
-EOF
 ```
 
-You should see the capabilities, six tools, and `pong: hello`. `Ctrl-C` to exit.
+Expect six tools and `pong: hello (cedar-cee-mcp <build>) CEE <version> SHA-256 <digest>`.
+Press `Ctrl-C` to exit. This checks a fresh JVM. To check an existing client,
+[ping it directly](#check-the-running-editor).
 
 For a manual check through your MCP client, call `show_template` with any
 template and confirm the form renders read-only in the opened tab; then `fill_instance`, type a
