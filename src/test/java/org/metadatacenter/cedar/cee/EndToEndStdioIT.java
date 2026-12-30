@@ -189,6 +189,60 @@ final class EndToEndStdioIT
     assertEquals("No sessions yet.", toolText(call("list_sessions", Map.of())));
   }
 
+  @Test @Order(3) void yaml_session_delivers_the_expected_json_to_the_editor() throws Exception
+  {
+    String template = """
+        type: template
+        name: Visit
+        id: https://repo.metadatacenter.org/templates/10000000-0000-4000-8000-000000000001
+        children:
+          - key: Time
+            type: temporal-field
+            name: Time
+            datatype: xsd:dateTime
+            granularity: fractional-second
+            timezoneEnabled: true
+          - key: Decision
+            type: controlled-term-field
+            name: Decision
+            datatype: iri
+            values:
+              - type: term
+                sourceAcronym: LOCAL
+                termIri: https://example.org/unsure
+                termLabel: Unsure
+          - key: Consent
+            type: boolean-field
+            name: Consent
+            datatype: xsd:boolean
+          - key: Extra
+            type: attribute-value-field
+            name: Extra
+        """;
+    String instance = """
+        type: instance
+        name: Visit 1
+        isBasedOn: https://repo.metadatacenter.org/templates/10000000-0000-4000-8000-000000000001
+        children:
+          Consent: {datatype: xsd:boolean, value: null}
+        Extra:
+          Colour: {propertyIri: https://example.org/colour}
+        """;
+    String answer = toolText(call("show_instance", Map.of("template", template, "instance", instance)));
+    String url = urlIn(answer);
+    assertNotNull(url, answer);
+    var data = JACKSON.readTree(get(url + "/data").body());
+    var fields = data.at("/templateObject/properties");
+    assertEquals("decimalSecond", fields.at("/Time/_valueConstraints/temporalGranularity").asText());
+    assertTrue(fields.at("/Time/_valueConstraints/timezoneEnabled").asBoolean());
+    assertEquals("Value", fields.at("/Decision/_valueConstraints/classes/0/type").asText());
+    var answers = data.path("instanceObject");
+    assertEquals("xsd:boolean", answers.at("/Consent/@type").asText());
+    assertTrue(answers.at("/Consent/@value").isNull());
+    assertEquals("https://example.org/colour", answers.at("/@context/Colour").asText());
+    assertEquals("Colour", answers.at("/Extra/0").asText());
+  }
+
   @Test @Order(3) void shaded_jar_serves_the_host_page_and_session_data() throws Exception
   {
     String resultText = toolText(call("show_template", Map.of("template", TEMPLATE_JSON)));

@@ -30,7 +30,7 @@ import java.util.function.BiFunction;
  *   <li>{@code list_sessions} — what is currently showing.</li>
  * </ul>
  *
- * <p>Artifacts may be supplied as compact, read-only YAML; CEDAR JSON is also accepted.
+ * <p>Artifacts may be supplied as compact or full YAML, or as CEDAR JSON.
  * YAML is converted to JSON via {@code cedar-artifact-library} before it reaches the CEE, which
  * consumes JSON internally. The populated instance comes back from the CEE as JSON-LD, exactly as
  * the editor produced it.
@@ -142,12 +142,11 @@ final class CeeTools
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put("template", templateProperty());
     properties.put("instance", Map.of("type", "string", "description",
-        "Optional instance to pre-fill the form with, as YAML or CEDAR JSON-LD. A sparse YAML "
-            + "instance is automatically completed against the template (or can be pre-rendered to "
-            + "JSON-LD with render_instance_artifact), carrying the template's child property IRIs "
-            + "into @context while preserving entered values and dynamic "
-            + "attribute mappings). Conflicting property IRIs between template and instance are "
-            + "rejected. Omit to start from an empty form."));
+        "Optional instance for the form. Supply sparse YAML or complete CEDAR JSON-LD. "
+            + "YAML is completed against the template. Keep typed Boolean nulls and each named "
+            + "attribute's propertyIri, including unanswered attributes. Conflicting property "
+            + "IRIs are rejected. To prepare complete JSON-LD separately, use render_instance_artifact "
+            + "with the template and format: json. Omit the instance to start from an empty form."));
     properties.put("timeout_seconds", Map.of("type", "integer", "description",
         "How long this call waits for the user to press Done before returning control to the "
             + "conversation (default " + DEFAULT_FILL_TIMEOUT_SECONDS + ", max "
@@ -322,9 +321,11 @@ final class CeeTools
   private static Map<String, Object> templateProperty()
   {
     return Map.of("type", "string", "description",
-        "The CEDAR template, as YAML (compact read-only form accepted); CEDAR JSON is also accepted (the "
-            + "JSON Schema form the CEE renders). For bound fields supply stored template JSON with the exact "
-            + "reference and effective rules. Requires a model 1.7 editor.");
+        "CEDAR template in compact or full YAML or CEDAR JSON Schema. In YAML use type: term "
+            + "for individual choices, sourceAcronym: LOCAL for local choices, sourceVersion for "
+            + "a vocabulary release, and sourceServiceUri for a service address. Use fractional-second "
+            + "for subsecond precision and timezoneEnabled for clock values. For bound fields supply "
+            + "stored template JSON with the exact reference and effective rules. Requires a model 1.7 editor.");
   }
 
   /** Parse a required artifact argument — YAML, or CEDAR JSON — into the JSON

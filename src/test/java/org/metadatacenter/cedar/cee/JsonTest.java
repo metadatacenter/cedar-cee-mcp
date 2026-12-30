@@ -15,13 +15,54 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 final class JsonTest
 {
-  @Test void typed_boolean_yaml_is_native_or_refused_before_conversion()
+  @Test void compact_and_full_yaml_preserve_the_vocabulary_pin_and_term_kinds()
+  {
+    for (String metadata : List.of("", "modelVersion: 1.6.0\nversion: 0.0.1\nstatus: draft\n")) {
+      String yaml = """
+          type: template
+          name: Visit
+          %schildren:
+            - key: Diagnosis
+              name: Diagnosis
+              type: controlled-term-field
+              datatype: iri
+              values:
+                - type: ontology
+                  sourceAcronym: DOID
+                  sourceName: Human Disease Ontology
+                  sourceIri: http://purl.obolibrary.org/obo/doid
+                  sourceServiceUri: https://example.org/service/DOID
+                  sourceVersion: {id: abc123, declaredVersion: "1.2"}
+                - type: term
+                  sourceAcronym: DOID
+                  termIri: http://purl.obolibrary.org/obo/DOID_4
+                  termLabel: disease
+                - type: term
+                  sourceAcronym: LOCAL
+                  termIri: https://example.org/other
+                  termLabel: Other
+              actions:
+                - action: delete
+                  sourceAcronym: DOID
+                  sourceServiceUri: https://example.org/service/DOID
+                  termIri: http://purl.obolibrary.org/obo/DOID_162
+          """.formatted(metadata);
+      var rules = Json.toObject(yaml).at("/properties/Diagnosis/_valueConstraints");
+      assertEquals("http://purl.obolibrary.org/obo/doid", rules.at("/ontologies/0/iri").asText());
+      assertEquals("https://example.org/service/DOID", rules.at("/ontologies/0/uri").asText());
+      assertEquals("abc123", rules.at("/ontologies/0/version/id").asText());
+      assertEquals("1.2", rules.at("/ontologies/0/version/declaredVersion").asText());
+      assertEquals("OntologyClass", rules.at("/classes/0/type").asText());
+      assertEquals("Value", rules.at("/classes/1/type").asText());
+      assertEquals("https://example.org/service/DOID", rules.at("/actions/0/sourceUri").asText());
+    }
+  }
+
+  @Test void typed_boolean_yaml_preserves_native_answers_and_blank()
   {
     for (String value : List.of("false", "true", "null")) {
       String yaml = instanceWithValue(value).replace("    value:", "    datatype: xsd:boolean\n    value:");
-      if (org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field"))
-        assertEquals(value, Json.toObject(yaml).path("Answer").path("@value").toString());
-      else org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Json.toObject(yaml));
+      assertEquals(value, Json.toObject(yaml).path("Answer").path("@value").toString());
     }
   }
 
@@ -127,6 +168,8 @@ final class JsonTest
           color:
             value: "blue"
             propertyIri: "https://example.org/color"
+          size:
+            propertyIri: "https://example.org/size"
         """;
     ObjectNode templateJson = Json.toObject(templateYaml);
     ObjectNode instanceJson = Json.instanceToObject(instanceYaml, templateJson);
@@ -137,6 +180,9 @@ final class JsonTest
         instanceJson.path("@context").path("empty_field").asText());
     assertEquals("https://example.org/color", instanceJson.path("@context").path("color").asText());
     assertEquals("blue", instanceJson.path("color").path("@value").asText());
+    assertEquals("https://example.org/size", instanceJson.at("/@context/size").asText());
+    assertEquals("size", instanceJson.at("/Custom/1").asText());
+    org.junit.jupiter.api.Assertions.assertTrue(instanceJson.at("/size/@value").isNull());
   }
 
   @Test void conflicting_instance_property_iri_is_rejected()

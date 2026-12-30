@@ -25,8 +25,7 @@ import java.util.Map;
 
 /**
  * Parse/serialize helpers for artifacts crossing into the CEE. The CEE consumes CEDAR JSON, so an
- * artifact ends up as JSON before it is rendered — but a caller may supply its compact, read-only
- * YAML form (the JSON is large enough that handing it to an LLM is impractical), so
+ * artifact ends up as JSON before it is rendered. Callers may supply compact or full YAML, so
  * {@link #toObject} accepts either — YAML is read into the artifact model with
  * {@code cedar-artifact-library} and rendered to JSON. The populated instance still comes back
  * from the CEE as JSON-LD, exactly as the editor produced it.
@@ -59,10 +58,6 @@ final class Json
 
     LinkedHashMap<String, Object> map = parseYamlMap(text);
     String type = map.get("type") == null ? "" : String.valueOf(map.get("type"));
-    if (("instance".equals(type) || "element-instance".equals(type))
-        && !org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field")
-        && hasBooleanAnswer(map))
-      throw new IllegalArgumentException("This reader cannot preserve Boolean answers. Supply CEDAR JSON.");
     if ("template".equals(type) && hasReference(map))
       throw new IllegalArgumentException("A YAML constraint names a revision without its effective rules. "
           + "Fetch the stored template with get_template and format: json.");
@@ -96,9 +91,6 @@ final class Json
     String type = map.get("type") == null ? "" : String.valueOf(map.get("type"));
     if (!"instance".equals(type))
       return toObject(instanceText);
-    if (!org.metadatacenter.artifacts.model.yaml.YamlConstants.FIELD_TYPES.contains("boolean-field")
-        && hasBooleanAnswer(map))
-      throw new IllegalArgumentException("This reader cannot preserve Boolean answers. Supply CEDAR JSON.");
 
     TemplateInstanceArtifact instance = EXPANDED_YAML_READER.readTemplateInstanceArtifact(map);
     TemplateSchemaArtifact template = tryReadTemplate(templateJson);
@@ -216,18 +208,6 @@ final class Json
         checkContextConflicts(childSchema, childInstance, childPrefix);
       }
     }
-  }
-
-  private static boolean hasBooleanAnswer(Object node)
-  {
-    if (node instanceof List<?> list)
-      return list.stream().anyMatch(Json::hasBooleanAnswer);
-    if (!(node instanceof Map<?, ?> map)) return false;
-    if (("xsd:boolean".equals(map.get("datatype"))
-        || "http://www.w3.org/2001/XMLSchema#boolean".equals(map.get("datatype")))
-        && map.containsKey("value"))
-      return true;
-    return map.values().stream().anyMatch(Json::hasBooleanAnswer);
   }
 
   private static boolean hasReference(Map<?, ?> schema)

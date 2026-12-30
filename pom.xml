@@ -48,7 +48,7 @@
     <cee.registry>https://registry.npmjs.org</cee.registry>
     <cee.package>cedar-embeddable-editor</cee.package>
     <cee.tarball.name>cedar-embeddable-editor</cee.tarball.name>
-    <cedar-artifact-library.version>3.0.15</cedar-artifact-library.version>
+    <cedar-artifact-library.version>3.0.16-SNAPSHOT</cedar-artifact-library.version>
     <!--
       Matched to what cedar-artifact-library brings, so this server parses session payloads with
       the databind its own dependency was built against. jackson-annotations is deliberately not

@@ -57,24 +57,17 @@ always returns the latest.
 
 ## Principle 5 — YAML-first at the tool boundary, JSON at the CEE boundary
 
-The tool surface accepts CEDAR artifacts as compact, read-only YAML (the preferred LLM-facing form) or as
-CEDAR JSON. Before a session is created, `Json.toObject` passes YAML through
-`cedar-artifact-library`'s compact `YamlArtifactReader` and `JsonArtifactRenderer`; JSON input is
-parsed directly. The library is therefore a load-bearing runtime dependency, pinned by
-`cedar-artifact-library.version` in `pom.xml`. The CEE itself always receives the resulting CEDAR
-JSON object.
+The tool surface accepts compact and full YAML, or CEDAR JSON. Templates with `modelVersion`
+use the full YAML reader. Templates without it use the compact reader. The artifact library
+renders the resulting model as JSON for the editor. Keep `cedar-artifact-library.version` in
+`pom.xml` aligned with `cedar-artifact-mcp` so both tools accept the same vocabulary.
 
 The populated instance travels in the other direction as JSON-LD exactly as the CEE submitted it.
 This server does not translate that human-authored output; callers that want compact YAML use
 `cedar-artifact-mcp`'s `render_instance_artifact` with `format: yaml` after collection.
 
-This dependency is CEE-driven, not server-driven, and the distinction keeps getting lost. The
-conversion here feeds the **CEE web component**, which consumes JSON-LD internally;
-`cedar-artifact-rest-mcp` converts for the **CEDAR server**, a different target. Its plan to pass
-YAML straight through, and so to drop `cedar-artifact-library` once the server accepts YAML, has
-no equivalent here. This server can shed the library only if the CEE component itself accepts
-YAML, an upstream change outside this project and not on the horizon. Whatever the CEDAR server
-does about YAML, `cedar-cee-mcp` keeps this dependency.
+The editor consumes JSON-LD, so this MCP converts YAML before creating a session.
+The REST MCP sends YAML directly to the resource server.
 
 The host configuration must also use the CEE 2.0 vocabulary exactly. Every session sends
 `showDownloadMenu`, `defaultLanguage`, `fallbackLanguage`, `terminologyBaseUrl`, and
@@ -94,11 +87,12 @@ template) come back as `isError=true` results with a message the LLM can act on 
 errors. The web surface mirrors this — the host page surfaces bundle-load and submit failures as
 visible page status, so the human sees what went wrong without opening a console.
 
-## Note — pre-filling needs a complete instance
+## Pre-filling a session
 
-The CEE lives in CEDAR's all-fields-present JSON world. Pre-filling `fill_instance` with a sparse
-instance will not render; `cedar-artifact-mcp`'s `render_instance_artifact` with `format: json`,
-given the template, produces exactly the complete JSON-LD form the editor needs.
+`Json.instanceToObject` completes a sparse YAML instance against its template, carrying
+template properties into `@context` and preserving Boolean nulls and dynamic attribute
+mappings. A JSON-LD instance must already be complete. Both paths reject property IRIs that
+conflict with the template.
 
 ## Note — what the terminology URL buys
 

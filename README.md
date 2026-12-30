@@ -149,7 +149,7 @@ ba242ba9-1c3b-4491-950c-c8d7f4291e04  FILL  http://127.0.0.1:52144/s/ba242ba9-1c
 | `list_sessions()` | What is currently showing: id, mode, URL, age, submitted state. |
 | `ping(message)` | Echoes the message and reports the running MCP build, embedded CEE version and JavaScript SHA-256. |
 
-The `template` and `instance` arguments accept compact, read-only YAML — the primary display form — or CEDAR JSON,
+The `template` and `instance` arguments accept compact or full YAML, or CEDAR JSON,
 the JSON Schema and JSON-LD forms the CEE natively consumes. YAML is converted to CEDAR JSON
 through `cedar-artifact-library` before it reaches the editor; JSON passes through byte-for-byte.
 For a returned instance in compact YAML, convert with `cedar-artifact-mcp`'s
@@ -157,9 +157,16 @@ For a returned instance in compact YAML, convert with `cedar-artifact-mcp`'s
 
 The bundled editor (2.0.52) can fill Boolean and Duration fields.
 
-Pre-filling `fill_instance` with an existing instance requires a complete CEDAR JSON instance —
-the all-fields-present form the editor expects. `cedar-artifact-mcp`'s
-`render_instance_artifact` with `format: json`, given the template, produces exactly that form.
+For `show_instance` and `fill_instance` you can pass sparse YAML alongside the template.
+The MCP restores omitted fields and template property mappings before passing JSON-LD to the editor.
+Keep cleared Boolean answers as `{datatype: xsd:boolean, value: null}` and preserve a named
+attribute's `propertyIri` even when the attribute has no answer. When supplying JSON-LD
+directly, pass a complete instance.
+
+For individual choices in a YAML template use `type: term`. Set `sourceAcronym: LOCAL` for
+local choices. A vocabulary release uses `sourceVersion` and its service address uses
+`sourceServiceUri`. Temporal fields use `fractional-second` for subsecond precision and
+`timezoneEnabled` for the timezone setting.
 
 The optional `language` argument sets the editor's UI language as an ISO code (for example,
 `"de"`); untranslated strings fall back to English.
@@ -206,9 +213,10 @@ different or marked `CEE identity unavailable`, check the configured jar path an
 
 ## Requirements
 
-- Java 21+, Maven 3.9+. The build pins released `cedar-artifact-library:3.0.9` and resolves it
-  and the other released CEDAR Java artifacts from the anonymous-read BMIR Nexus repository
-  declared in `pom.xml`.
+- Java 21+, Maven 3.9+ and the same `cedar-artifact-library` 3.0.16-SNAPSHOT as
+  `cedar-artifact-mcp`. Install the matching development libraries locally with
+  `cedarcli build java` before building this MCP. Maven resolves released CEDAR
+  dependencies from BMIR Nexus.
 - A browser. The CEE bundle is served locally, so the only network the form needs is CEDAR's
   terminology service for controlled-term autocomplete and its bridge service for the
   external-authority fields (ORCID, ROR, DOI, PubMed, RRID, NIH grant, PFAS).
