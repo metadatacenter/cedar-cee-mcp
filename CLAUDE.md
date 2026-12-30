@@ -7,10 +7,10 @@ model and the blocking/collect duality) and the
 
 ## Conventions you must respect
 
-Same house rules as the sibling MCPs (`cedar-artifact-mcp`, `cedar-artifact-rest-mcp`):
+The [MCP servers runbook](https://github.com/metadatacenter/cedar-development/blob/develop/ops/MCP-RUNBOOK.md#shared-conventions)
+holds the conventions all four servers share.
+These apply here as well:
 
-- **Comments describe code-level facts only.** No PR numbers, session context, or anything that
-  needs the authoring context to make sense.
 - **Compact YAML is the primary input form.** Every display/population tool accepts the compact,
   read-only YAML form and also accepts CEDAR JSON. `Json.toObject` uses
   `cedar-artifact-library`'s compact `YamlArtifactReader` and `JsonArtifactRenderer` to turn YAML
@@ -54,7 +54,7 @@ Same house rules as the sibling MCPs (`cedar-artifact-mcp`, `cedar-artifact-rest
 ## Build & run
 
 ```bash
-mvn package    # shaded jar: target/cedar-cee-mcp-<version>-all.jar
+mvn package    # the executable jar: target/cedar-cee-mcp.jar
 mvn test       # unit tests, no network
 ```
 

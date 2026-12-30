@@ -349,7 +349,9 @@
 
   <profiles>
     <!-- Opt-in compile-time null-safety analysis through NullAway (-Pnullaway). Mirrors the profile
-         of the same name in cedar-parent, which this project does not inherit. -->
+         of the same name in cedar-parent, which this project does not inherit. It checks the
+         production sources. Tests pass null on purpose, so they are excluded and -Pnullaway can run
+         any phase, verify included. -->
     <profile>
       <id>nullaway</id>
       <activation>
@@ -378,7 +380,7 @@
                 <arg>--should-stop=ifError=FLOW</arg>
                 <arg>-Xmaxerrs</arg>
                 <arg>10000</arg>
-                <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=${nullaway.annotated.packages} -XepOpt:NullAway:ExcludedFieldAnnotations=jakarta.validation.constraints.NotNull,jakarta.validation.constraints.NotEmpty,jakarta.validation.constraints.NotBlank,org.hibernate.validator.constraints.NotEmpty,jakarta.ws.rs.core.Context -XepExcludedPaths:.*/target/generated-sources/.*</arg>
+                <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=${nullaway.annotated.packages} -XepOpt:NullAway:ExcludedFieldAnnotations=jakarta.validation.constraints.NotNull,jakarta.validation.constraints.NotEmpty,jakarta.validation.constraints.NotBlank,org.hibernate.validator.constraints.NotEmpty,jakarta.ws.rs.core.Context -XepExcludedPaths:.*/(target/generated-sources|src/test)/.*</arg>
               </compilerArgs>
               <annotationProcessorPaths>
                 <path>

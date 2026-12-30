@@ -195,8 +195,9 @@ There is nothing to configure. Registration for Claude Code (`~/.claude.json`):
 }
 ```
 
-Use the absolute path to `java`; GUI clients don't inherit shell `PATH`. Restart the client after
-editing the config.
+Use the absolute path to `java`, and restart the client after editing its configuration. The
+[MCP servers runbook](https://github.com/metadatacenter/cedar-development/blob/develop/ops/MCP-RUNBOOK.md#configure)
+covers registration for all four CEDAR servers.
 
 ### Check the running editor
 

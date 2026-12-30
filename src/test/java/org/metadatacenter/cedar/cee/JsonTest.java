@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An artifact supplied as YAML is read into the model and rendered as the CEDAR JSON the CEE
@@ -25,6 +27,7 @@ final class JsonTest
             - key: Diagnosis
               name: Diagnosis
               type: controlled-term-field
+              configuration: {propertyIri: "https://example.org/diagnosis"}
               datatype: iri
               values:
                 - type: ontology
@@ -107,9 +110,9 @@ final class JsonTest
     }
   }
 
-  @Test void expanded_yaml_template_preserves_child_property_iris_without_minting()
+  @Test void yaml_templates_keep_child_property_iris_and_never_gain_any()
   {
-    String yaml = """
+    String expanded = """
         type: template
         name: Study
         modelVersion: 1.6.0
@@ -121,16 +124,17 @@ final class JsonTest
             name: Title
             configuration:
               propertyIri: "https://schema.org/name"
-          - key: notes
-            type: text-field
-            name: Notes
         """;
-    ObjectNode json = Json.toObject(yaml);
     assertEquals("https://schema.org/name",
-        json.path("properties").path("@context").path("properties").path("title").path("enum").get(0).asText());
-    org.junit.jupiter.api.Assertions.assertTrue(
-        json.path("properties").path("@context").path("properties").path("notes").isMissingNode(),
-        "CEE view/fill must not mint missing property IRIs during read/render");
+        Json.toObject(expanded).at("/properties/@context/properties/title/enum/0").asText());
+
+    // The expanded form states every child's property IRI. The compact form leaves them out, and
+    // displaying it must not invent one.
+    String unmapped = expanded.replace("    configuration:\n      propertyIri: \"https://schema.org/name\"\n", "");
+    String refusal = assertThrows(RuntimeException.class, () -> Json.toObject(unmapped)).getMessage();
+    assertTrue(refusal.contains("title"), refusal);
+    String compact = unmapped.replace("modelVersion: 1.6.0\nversion: 0.0.1\nstatus: draft\n", "");
+    assertTrue(Json.toObject(compact).at("/properties/@context/properties/title").isMissingNode());
   }
 
   @Test void sparse_yaml_instance_carries_template_property_iris_and_dynamic_attributes()
