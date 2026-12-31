@@ -214,10 +214,9 @@ different or marked `CEE identity unavailable`, check the configured jar path an
 
 ## Requirements
 
-- Java 21+, Maven 3.9+ and the same `cedar-artifact-library` 3.0.16-SNAPSHOT as
-  `cedar-artifact-mcp`. Install the matching development libraries locally with
-  `cedarcli build java` before building this MCP. Maven resolves released CEDAR
-  dependencies from BMIR Nexus.
+- Java 21+ and Maven 3.9+. The shared `cedar.version` selects the artifact library.
+  Standalone builds resolve snapshots and releases from BMIR Nexus. In the CEDAR
+  workspace, `cedarcli build java` uses the library built from the local sources.
 - A browser. The CEE bundle is served locally, so the only network the form needs is CEDAR's
   terminology service for controlled-term autocomplete and its bridge service for the
   external-authority fields (ORCID, ROR, DOI, PubMed, RRID, NIH grant, PFAS).

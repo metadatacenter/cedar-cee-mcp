@@ -59,7 +59,7 @@ always returns the latest.
 
 The tool surface accepts compact and full YAML, or CEDAR JSON. Templates with `modelVersion`
 use the full YAML reader. Templates without it use the compact reader. The artifact library
-renders the resulting model as JSON for the editor. Keep `cedar-artifact-library.version` in
+renders the resulting model as JSON for the editor. Keep `cedar.version` in
 `pom.xml` aligned with `cedar-artifact-mcp` so both tools accept the same vocabulary.
 
 The populated instance travels in the other direction as JSON-LD exactly as the CEE submitted it.

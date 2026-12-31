@@ -48,7 +48,7 @@
     <cee.registry>https://registry.npmjs.org</cee.registry>
     <cee.package>cedar-embeddable-editor</cee.package>
     <cee.tarball.name>cedar-embeddable-editor</cee.tarball.name>
-    <cedar-artifact-library.version>3.0.16-SNAPSHOT</cedar-artifact-library.version>
+    <cedar.version>3.0.16-SNAPSHOT</cedar.version>
     <!--
       Matched to what cedar-artifact-library brings, so this server parses session payloads with
       the databind its own dependency was built against. jackson-annotations is deliberately not
@@ -73,12 +73,18 @@
   </properties>
 
   <repositories>
-    <!-- Released CEDAR Java artifacts are published to the anonymous-read BMIR Nexus. -->
+    <!-- CEDAR releases and development snapshots are readable anonymously from BMIR Nexus. -->
     <repository>
       <id>bmir-nexus-releases</id>
       <url>https://nexus.bmir.stanford.edu/repository/releases</url>
       <releases><enabled>true</enabled></releases>
       <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>bmir-nexus-snapshots</id>
+      <url>https://nexus.bmir.stanford.edu/repository/snapshots</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>true</enabled></snapshots>
     </repository>
   </repositories>
 
@@ -114,7 +120,7 @@
     <dependency>
       <groupId>org.metadatacenter</groupId>
       <artifactId>cedar-artifact-library</artifactId>
-      <version>${cedar-artifact-library.version}</version>
+      <version>${cedar.version}</version>
     </dependency>
 
     <!-- The JSON Schema validator the MCP SDK loads; see the property for why it is pinned here. -->

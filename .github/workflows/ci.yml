@@ -48,7 +48,7 @@ jobs:
       # The nullaway profile compiles the server's packages with NullAway, which fails on a value
       # that may be null reaching code that requires one.
       - name: Check null-safety with NullAway
-        run: ./mvnw --batch-mode --no-transfer-progress -Pnullaway clean compile
+        run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots -Pnullaway clean compile
 
       # verify runs the unit suites and then the stdio end-to-end test against the packaged jar.
       # That test is the one that catches a shading, resource or dependency-resolution break, which

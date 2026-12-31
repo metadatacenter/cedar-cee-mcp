@@ -15,7 +15,7 @@ These apply here as well:
   read-only YAML form and also accepts CEDAR JSON. `Json.toObject` uses
   `cedar-artifact-library`'s compact `YamlArtifactReader` and `JsonArtifactRenderer` to turn YAML
   into the JSON object the CEE consumes. The library version is pinned by
-  `cedar-artifact-library.version` in `pom.xml`; keep the dependency and pin in place. A populated
+  `cedar.version` in `pom.xml`; keep the dependency and pin in place. A populated
   instance still comes back as JSON-LD exactly as the CEE submitted it. Conversion of that output
   to YAML, if wanted, belongs to `cedar-artifact-mcp`.
 - **Tests must pass with no skips.** Two tiers: `mvn test` runs the in-process unit tests (no
