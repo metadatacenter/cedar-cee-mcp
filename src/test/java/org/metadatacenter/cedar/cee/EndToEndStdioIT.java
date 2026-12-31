@@ -208,7 +208,7 @@ final class EndToEndStdioIT
             datatype: iri
             values:
               - type: term
-                sourceAcronym: LOCAL
+                source: Study protocol
                 termIri: https://example.org/unsure
                 termLabel: Unsure
           - key: Consent

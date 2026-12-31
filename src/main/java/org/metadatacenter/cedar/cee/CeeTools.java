@@ -322,8 +322,8 @@ final class CeeTools
   {
     return Map.of("type", "string", "description",
         "CEDAR template in compact or full YAML or CEDAR JSON Schema. In YAML use type: term "
-            + "for individual choices, sourceAcronym: LOCAL for local choices, sourceVersion for "
-            + "a vocabulary release, and sourceServiceUri for a service address. Use fractional-second "
+            + "for individual choices, optional source for list provenance, vocabulary.acronym and vocabulary.system together for lookup, vocabulary.version for "
+            + "a vocabulary release, and vocabulary.serviceUri for a service address. Use fractional-second "
             + "for subsecond precision and timezoneEnabled for clock values. For bound fields supply "
             + "stored template JSON with the exact reference and effective rules. Requires a model 1.7 editor.");
   }

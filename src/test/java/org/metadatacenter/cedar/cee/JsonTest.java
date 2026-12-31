@@ -31,23 +31,29 @@ final class JsonTest
               datatype: iri
               values:
                 - type: ontology
-                  sourceAcronym: DOID
-                  sourceName: Human Disease Ontology
-                  sourceIri: http://purl.obolibrary.org/obo/doid
-                  sourceServiceUri: https://example.org/service/DOID
-                  sourceVersion: {id: abc123, declaredVersion: "1.2"}
+                  vocabulary:
+                    acronym: DOID
+                    system: bioportal
+                    name: Human Disease Ontology
+                    iri: http://purl.obolibrary.org/obo/doid
+                    serviceUri: https://example.org/service/DOID
+                    version: {id: abc123, declaredVersion: "1.2"}
                 - type: term
-                  sourceAcronym: DOID
+                  vocabulary:
+                    acronym: DOID
+                    system: bioportal
                   termIri: http://purl.obolibrary.org/obo/DOID_4
                   termLabel: disease
                 - type: term
-                  sourceAcronym: LOCAL
+                  source: Study protocol
                   termIri: https://example.org/other
                   termLabel: Other
               actions:
                 - action: delete
-                  sourceAcronym: DOID
-                  sourceServiceUri: https://example.org/service/DOID
+                  vocabulary:
+                    acronym: DOID
+                    system: bioportal
+                    serviceUri: https://example.org/service/DOID
                   termIri: http://purl.obolibrary.org/obo/DOID_162
           """.formatted(metadata);
       var rules = Json.toObject(yaml).at("/properties/Diagnosis/_valueConstraints");
