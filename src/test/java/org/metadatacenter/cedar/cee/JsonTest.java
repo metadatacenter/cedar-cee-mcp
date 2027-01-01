@@ -174,12 +174,13 @@ final class JsonTest
         children:
           title:
             value: "Alpha"
-        Custom:
-          color:
-            value: "blue"
-            propertyIri: "https://example.org/color"
-          size:
-            propertyIri: "https://example.org/size"
+        attributeGroups:
+          Custom:
+            color:
+              value: "blue"
+              propertyIri: "https://example.org/color"
+            size:
+              propertyIri: "https://example.org/size"
         """;
     ObjectNode templateJson = Json.toObject(templateYaml);
     ObjectNode instanceJson = Json.instanceToObject(instanceYaml, templateJson);

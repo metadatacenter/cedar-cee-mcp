@@ -225,8 +225,9 @@ final class EndToEndStdioIT
         isBasedOn: https://repo.metadatacenter.org/templates/10000000-0000-4000-8000-000000000001
         children:
           Consent: {datatype: xsd:boolean, value: null}
-        Extra:
-          Colour: {propertyIri: https://example.org/colour}
+        attributeGroups:
+          Extra:
+            Colour: {propertyIri: https://example.org/colour}
         """;
     String answer = toolText(call("show_instance", Map.of("template", template, "instance", instance)));
     String url = urlIn(answer);
