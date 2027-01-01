@@ -163,9 +163,9 @@ Keep cleared Boolean answers as `{datatype: xsd:boolean, value: null}` and prese
 attribute's `propertyIri` even when the attribute has no answer. When supplying JSON-LD
 directly, pass a complete instance.
 
-For individual choices in a YAML template use `type: term`. Set `sourceAcronym: LOCAL` for
-local choices. A vocabulary release uses `sourceVersion` and its service address uses
-`sourceServiceUri`. Temporal fields use `fractional-second` for subsecond precision and
+For individual choices in a YAML template use `type: term`. A local choice needs only its
+`termIri` and `termLabel`. A choice from a vocabulary also has a `vocabulary` mapping with
+`acronym` and `system`, and the mapping's `version` pins a release. Temporal fields use `fractional-second` for subsecond precision and
 `timezoneEnabled` for the timezone setting.
 
 The optional `language` argument sets the editor's UI language as an ISO code (for example,
