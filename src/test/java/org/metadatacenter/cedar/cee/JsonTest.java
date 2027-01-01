@@ -174,7 +174,6 @@ final class JsonTest
         children:
           title:
             value: "Alpha"
-        attributeGroups:
           Custom:
             color:
               value: "blue"
