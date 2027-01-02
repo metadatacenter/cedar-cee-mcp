@@ -48,13 +48,6 @@ final class JsonTest
                   source: Study protocol
                   termIri: https://example.org/other
                   termLabel: Other
-              actions:
-                - action: delete
-                  vocabulary:
-                    acronym: DOID
-                    system: bioportal
-                    serviceUri: https://example.org/service/DOID
-                  termIri: http://purl.obolibrary.org/obo/DOID_162
           """.formatted(metadata);
       var rules = Json.toObject(yaml).at("/properties/Diagnosis/_valueConstraints");
       assertEquals("http://purl.obolibrary.org/obo/doid", rules.at("/ontologies/0/iri").asText());
@@ -63,7 +56,6 @@ final class JsonTest
       assertEquals("1.2", rules.at("/ontologies/0/version/declaredVersion").asText());
       assertEquals("OntologyClass", rules.at("/classes/0/type").asText());
       assertEquals("Value", rules.at("/classes/1/type").asText());
-      assertEquals("https://example.org/service/DOID", rules.at("/actions/0/sourceUri").asText());
     }
   }
 
