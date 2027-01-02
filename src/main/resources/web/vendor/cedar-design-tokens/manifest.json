@@ -1,8 +1,8 @@
 {
   "package": "@org.metadatacenter/cedar-design-tokens",
-  "version": "0.1.0-dev.20261230.4ac7b5f2",
+  "version": "0.1.0-dev.20270101.f6d159c3",
   "files": {
-    "custom-properties.css": "a1a318233fdfa1a9eae98aed5f7063a401b92cd7d009a76dbc1da850bf00471c",
+    "custom-properties.css": "81ebd9ed7978f8b5f32fd1775db7d3df32998fc18827016d07ebf73474062113",
     "base.css": "4c17c521ab9242e9fae6e3701e3f5b2b987b7702be1a5f4e54225fac049ff37d",
     "secondary-action.css": "a99265feae987a4ba5c6c9e64e4212007619e5898dd9593e5be9078ba68ab3b4",
     "focus.css": "d322c058b17ce642d8e87aeb7502ab663d5dd9deb7e6c44c9c1fc08e0c628077"

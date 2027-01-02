@@ -35,7 +35,9 @@
   --cedar-focus-ring-width: 2px;
   --cedar-focus-ring-offset: 2px;
   --cedar-row-height-compact: 28px;
+  --cedar-space-0-5: 2px;
   --cedar-space-1: 4px;
+  --cedar-space-1-5: 6px;
   --cedar-space-2: 8px;
   --cedar-space-3: 12px;
   --cedar-space-4: 16px;
@@ -50,6 +52,7 @@
   --cedar-motion-duration-normal: 200ms;
   --cedar-motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --cedar-layer-sticky: 10;
+  --cedar-layer-sticky-raised: 11;
   --cedar-layer-menu: 100;
   --cedar-layer-modal: 1000;
   --cedar-layer-overlay: 1100;
